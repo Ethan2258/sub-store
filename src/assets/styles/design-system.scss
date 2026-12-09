@@ -15,6 +15,8 @@
   --ds-stroke: var(--stroke, var(--divider-color));
   --ds-stroke-strong: var(--stroke-strong, var(--divider-color));
   --ds-focus: var(--focus-ring, rgba(127, 127, 127, 0.35));
+  --ds-accent-soft: var(--accent-soft, var(--ds-surface-2));
+  --ds-accent-text: var(--accent-text, var(--primary-color));
   --ds-card-shadow: var(--card-shadow, none);
   --ds-float-shadow: var(--float-shadow, 0 12px 32px rgba(0, 0, 0, 0.18));
   --ds-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
@@ -260,8 +262,8 @@ html:root {
   }
 
   .side-bar-wrapper .menu-item.active {
-    color: var(--primary-text-color);
-    background: var(--ds-surface-2);
+    color: var(--ds-accent-text) !important;
+    background: var(--ds-accent-soft);
     border-radius: 10px;
 
     .label {
@@ -494,7 +496,8 @@ html:root {
 
   .radio-wrapper .tag.current,
   .editor-section-tabs .editor-section-tab.current {
-    background: var(--ds-surface-2);
+    background: var(--ds-accent-soft);
+    color: var(--ds-accent-text) !important;
     border: 0 !important;
   }
 }
@@ -666,5 +669,22 @@ html:root .nav-bar-wrapper .nut-navbar .nut-navbar__title .title {
     .menu-item.active .label {
       font-weight: 600 !important;
     }
+  }
+}
+
+// Accent touches: the current tab in the bottom bar and the active pill
+// under it, links, and checked controls.
+html:root {
+  .tab-bar-wrapper .nut-tabbar-item:not(.nut-tabbar-item__icon--unactive) {
+    color: var(--ds-accent-text) !important;
+  }
+
+  .tabbar-capsule__glass {
+    background: var(--ds-accent-soft) !important;
+  }
+
+  .block-content a,
+  .about-wrapper a {
+    color: var(--ds-accent-text) !important;
   }
 }
