@@ -37,6 +37,7 @@
             />
             <nut-avatar
               v-else
+              class="is-default-icon"
               :size="avatarSize"
               :url="rewriteGithubUrl(icon)"
               bg-color=""
@@ -45,6 +46,7 @@
           <div v-else>
             <nut-avatar
               class="sub-item-customer-icon"
+              :class="{ 'is-default-icon': !props[props.type].icon }"
               :size="avatarSize"
               :url="rewriteGithubUrl(props[props.type].icon || icon)"
               bg-color=""
