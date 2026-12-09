@@ -12,6 +12,7 @@ on:
     # built site are skipped.
     paths-ignore:
       - "**.md"
+      - "docs/**"
       - ".github/dependabot.yml"
       - ".github/workflows/sync-upstream.yml"
       - ".vscode/**"

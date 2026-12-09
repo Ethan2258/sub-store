@@ -1,6 +1,11 @@
 # 登录网关
 
-给 Sub-Store 加一道登录页，界面和前端一样是暖灰配色。支持管理密码和通行密钥（Passkey），1Password、iCloud 钥匙串等密码管理器可以直接填充。
+给 Sub-Store 加一道登录页，界面和前端一样是暖灰配色加陶土色点缀。支持管理密码和通行密钥（Passkey），1Password、iCloud 钥匙串等密码管理器可以直接填充。
+
+<p align="center">
+  <img src="../docs/screenshots/login-light.png" width="32%" alt="登录页（亮色）">
+  <img src="../docs/screenshots/login-dark.png" width="32%" alt="登录页（暗色）">
+</p>
 
 - 没登录时 nginx 把请求交给网关检查，未通过就跳到 `/_auth/login`。
 - 密码登录不刷新页面；错了就地提示，并选中密码方便重输。
