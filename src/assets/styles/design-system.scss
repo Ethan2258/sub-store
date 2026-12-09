@@ -471,3 +471,200 @@ html:root {
 .Toastify__progress-bar--bg {
   display: none !important;
 }
+
+// ===========================================================================
+// Layout and list refresh (2026-12)
+//
+// Calmer, denser screens: pill filters, quiet section labels, compact cards
+// with a neutral icon tile, grouped settings rows, and on wide screens a
+// sidebar and top bar that belong to the page instead of floating boxes.
+
+// Filters (全部 / 海外 / …) and editor sections (显示 / 内容 / 操作) as pills.
+html:root {
+  .radio-wrapper .tag,
+  .editor-section-tabs .editor-section-tab {
+    margin: 0 2px !important;
+    padding: 6px 12px !important;
+    border: 0 !important;
+    border-radius: 999px;
+    font-size: 13px !important;
+    line-height: 18px;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .radio-wrapper .tag.current,
+  .editor-section-tabs .editor-section-tab.current {
+    background: var(--ds-surface-2);
+    border: 0 !important;
+  }
+}
+
+// Section labels (单条订阅 / 组合订阅): small and quiet, not a second title.
+html:root .list-title {
+  padding-left: 4px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.02em;
+  color: var(--comment-text-color) !important;
+
+  .list-title-text {
+    font-size: 13px !important;
+  }
+}
+
+// Subscription cards.
+html:root {
+  .draggable-item {
+    margin: 8px 0 !important;
+  }
+
+  .sub-item-wrapper {
+    padding: 14px 16px !important;
+    align-items: center;
+  }
+
+  .sub-item-wrapper .sub-img-wrappers {
+    margin-top: 0 !important;
+  }
+
+  // Icons sit on a neutral tile, so logos of any shape line up.
+  .sub-item-wrapper .nut-avatar {
+    display: grid !important;
+    place-items: center;
+    width: 42px !important;
+    height: 42px !important;
+    margin-right: 14px !important;
+    border-radius: 11px !important;
+    background: var(--ds-surface-2) !important;
+    overflow: hidden;
+
+    img {
+      width: 70% !important;
+      height: 70% !important;
+      object-fit: contain;
+    }
+  }
+
+  // The default Sub-Store logo is pink or teal; keep it in the grey palette.
+  // Vite emits it as images/logo-<hash>.png (or logo-red / logo-green), so
+  // this also covers file, share, archive and editor icons.
+  .sub-item-wrapper .is-default-icon img,
+  img[src*="/images/logo-"] {
+    filter: grayscale(1) contrast(1.15);
+    opacity: 0.9;
+  }
+
+  .sub-item-title {
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.005em;
+  }
+
+  .sub-item-menu button {
+    svg {
+      width: 15px !important;
+      height: 15px !important;
+      color: var(--lowest-text-color) !important;
+      transition: color 0.15s ease;
+    }
+
+    &:hover svg,
+    &:focus-visible svg {
+      color: var(--primary-text-color) !important;
+    }
+  }
+}
+
+// 我的: the setting rows read as one grouped list instead of separate cards.
+html:root .my-page-wrapper {
+  .config-card {
+    position: relative;
+    margin-top: 0 !important;
+    border-radius: 0 !important;
+    border-top-width: 0 !important;
+    box-shadow: none !important;
+
+    h1 {
+      font-size: 15px !important;
+      font-weight: 500 !important;
+    }
+
+    .right-icon::before {
+      color: var(--lowest-text-color) !important;
+    }
+  }
+
+  .nut-cell__title {
+    font-size: 15px !important;
+    font-weight: 500 !important;
+  }
+
+  .nut-cell__link::before,
+  .right-icon::before {
+    color: var(--lowest-text-color) !important;
+  }
+
+  .config-card + .config-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 16px;
+    right: 16px;
+    height: 1px;
+    background: var(--divider-color);
+  }
+
+  .config-card:not(.config-card + .config-card) {
+    margin-top: 16px !important;
+    border-top-width: 1px !important;
+    border-top-left-radius: var(--item-card-radios) !important;
+    border-top-right-radius: var(--item-card-radios) !important;
+  }
+
+  .config-card:not(:has(+ .config-card)) {
+    border-bottom-left-radius: var(--item-card-radios) !important;
+    border-bottom-right-radius: var(--item-card-radios) !important;
+  }
+}
+
+// Top bar title.
+html:root .nav-bar-wrapper .nut-navbar .nut-navbar__title .title {
+  font-size: 17px !important;
+  font-weight: 600 !important;
+}
+
+// Wide screens: top bar flush with the page, sidebar as a plain nav column.
+@media screen and (min-width: 768px) {
+  html:root .nav-bar-wrapper nav .nut-navbar {
+    border-radius: 0 !important;
+    box-shadow: 0 1px 0 var(--ds-stroke) !important;
+    border-bottom: 0 !important;
+  }
+
+  html:root .side-bar-wrapper {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    padding: 0 !important;
+    transform: translateX(calc(-100% - 12px)) !important;
+
+    .menu-items {
+      gap: 2px !important;
+    }
+
+    .menu-item {
+      margin: 0 !important;
+      padding: 10px 14px !important;
+
+      .label {
+        font-weight: 500 !important;
+      }
+    }
+
+    .menu-item.active .label {
+      font-weight: 600 !important;
+    }
+  }
+}
