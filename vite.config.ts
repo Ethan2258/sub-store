@@ -208,10 +208,13 @@ const viteConfig = defineConfig((mode: ConfigEnv) => {
         workbox: {
           globPatterns: ["**/*.{js,css,html,ico,png,svg,webmanifest,json}"],
           navigateFallback: "/index.html",
-          navigateFallbackDenylist: [/(^|\/.+)\/(api|download|share)\/.+/],
+          navigateFallbackDenylist: [/(^|\/.+)\/(api|download|share)\/.+/, /^\/_auth(\/|$)/],
           runtimeCaching: [
             {
-              urlPattern: ({ url, request }) => request.destination === "script" && url.origin === self.location.origin,
+              urlPattern: ({ url, request }) =>
+                request.destination === "script" &&
+                url.origin === self.location.origin &&
+                !url.pathname.startsWith("/_auth/"),
               handler: "StaleWhileRevalidate",
               options: {
                 cacheName: "js-cache",
