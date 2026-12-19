@@ -2,11 +2,11 @@
   <img src="public/favicon.svg" width="68" height="68" alt="Sub-Store Logo" />
   <h1>Sub-Store</h1>
   <p>
-    清爽现代中性风格的 Sub-Store 前端重制版，附带零依赖 Rust 登录网关（密码 / Passkey）
+    极简黑白灰风格的 Sub-Store 前端重制版，附带零依赖 Rust 登录网关（密码 / Passkey）
   </p>
   <p>
     <a href="https://github.com/Ethan2258/sub-store/releases/latest">
-      <img src="https://img.shields.io/github/v/release/Ethan2258/sub-store?style=flat-square&color=4f46e5" alt="Latest Release" />
+      <img src="https://img.shields.io/github/v/release/Ethan2258/sub-store?style=flat-square&color=18181b" alt="Latest Release" />
     </a>
     <a href="https://github.com/Ethan2258/sub-store/actions/workflows/main.yml">
       <img src="https://img.shields.io/github/actions/workflow/status/Ethan2258/sub-store/main.yml?branch=master&label=release&style=flat-square" alt="Release CI" />
@@ -74,10 +74,10 @@
 
 ## 核心改进
 
-### 现代中性界面
-- **冷调中性色板**：亮色采用清爽浅灰白底（`#f8fafc`）配纯白卡片，暗色采用深石墨底（`#0b0d11`）配微抬升卡片，以克制靛蓝作为唯一主强调色；亮/暗文本与按钮对比度均满足 WCAG AA 标准（设置中仍可切换上游其他主题）。
-- **直观流量进度与预警**：已用流量以柔和进度底色平铺在订阅卡片上并展示百分比；用量低于 3% 保持卡片纯净，达到 90% 自动切换柔和红色预警底色。可在「我的 → 更多设置 → 订阅进度样式」中开关。
-- **规整布局与细节打磨**：宽屏桌面端采用通栏半透明顶栏与对齐左侧导航栏；筛选栏与编辑分区改为胶囊标签；「我的」页面采用同步概览卡片与分组列表；全面重绘配套 SVG / PWA / Apple Touch 图标。
+### 极简黑白灰界面
+- **纯正 Zinc 无彩灰阶**：告别花哨配色，亮色采用干净浅灰底（`#f4f4f5`）配纯白卡片与深黑主按钮（`#18181b`），暗色采用纯正深黑底（`#09090b`）配微抬升卡片与纯白主按钮（`#fafafa`）；亮/暗文字与控件对比度均满足 WCAG AA 标准（设置中仍可切换上游其他主题）。
+- **克制灰阶流量进度**：已用流量以同色系柔和灰阶平铺在订阅卡片上并展示百分比；用量低于 3% 保持卡片纯净，达到 90% 时加深灰阶与右边界提示。可在「我的 → 更多设置 → 订阅进度样式」中开关。
+- **规整布局与细节打磨**：宽屏桌面端采用通栏半透明顶栏与对齐左侧导航栏；筛选栏与编辑分区改为胶囊标签；「我的」页面采用同步概览卡片与分组列表；全面重绘配套无彩极简 SVG / PWA / Apple Touch 图标。
 - **克制动效与可访问性**：浮起单条式通知卡片、底栏滑动指示胶囊与页面过渡动画；系统开启「减弱动态效果」时自动全部关闭。
 - **清晰版本溯源**：关于页展示实际构建版本标签，直链对应 GitHub Release、源码快照与 GPL-3.0 许可证。
 

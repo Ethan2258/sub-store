@@ -123,7 +123,7 @@ jobs:
           {
             echo "## Sub-Store ${{ steps.tag.outputs.release_tag }}"
             echo
-            echo "清爽现代中性风 Sub-Store 前端重制版（基于上游 \`${{ steps.tag.outputs.version }}\`），附带零依赖 Rust 静态编译登录网关（支持管理密码与 Passkey）。"
+            echo "极简黑白灰风格的 Sub-Store 前端重制版（基于上游 \`${{ steps.tag.outputs.version }}\`），附带零依赖 Rust 静态编译登录网关（支持管理密码与 Passkey）。"
             echo
             echo "### 发布产物"
             echo

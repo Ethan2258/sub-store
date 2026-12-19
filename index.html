@@ -18,8 +18,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" type="image/png" sizes="16x16" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
-  <link rel="mask-icon" href="/favicon.svg" color="#4f46e5" />
-  <meta id="theme__color" name="theme-color" content="#f8fafc" />
+  <link rel="mask-icon" href="/favicon.svg" color="#18181b" />
+  <meta id="theme__color" name="theme-color" content="#f4f4f5" />
   <link rel="manifest" href="/manifests.json" />
   <style>
     html {
@@ -30,12 +30,12 @@
     }
 
     body {
-      background: #f8fafc;
+      background: #f4f4f5;
     }
 
     @media (prefers-color-scheme: dark) {
       body {
-        background: #0b0d11;
+        background: #09090b;
       }
     }
 
@@ -43,27 +43,27 @@
      * Placeholder shown until the app starts, laid out like the subscription
      * list. The app replaces it on mount, and Sub.vue shows the same list
      * placeholder until the subscriptions arrive. Theme variables apply once
-     * the app has set them; the fallbacks match the default modern neutral themes
+     * the app has set them; the fallbacks match the default Zinc monochrome themes
      * (src/themes/light.ts, dark.ts) so nothing flickers on load.
      */
     :root {
-      --skeleton-nav: #f8fafcdb;
-      --skeleton-tab: #ffffffe0;
+      --skeleton-nav: #f4f4f5de;
+      --skeleton-tab: #ffffffeb;
       --skeleton-card: #ffffff;
-      --skeleton-stroke: #0f172a12;
-      --skeleton-divider: #0f172a12;
-      --skeleton-line: #0f172a0d;
-      --skeleton-shine: #0f172a06;
+      --skeleton-stroke: #09090b12;
+      --skeleton-divider: #09090b12;
+      --skeleton-line: #09090b0d;
+      --skeleton-shine: #09090b06;
     }
 
     @media (prefers-color-scheme: dark) {
       :root {
-        --skeleton-nav: #0b0d11d6;
-        --skeleton-tab: #14171ed6;
-        --skeleton-card: #13161d;
-        --skeleton-stroke: #ffffff12;
-        --skeleton-divider: #ffffff12;
-        --skeleton-line: #ffffff12;
+        --skeleton-nav: #09090bde;
+        --skeleton-tab: #121215e6;
+        --skeleton-card: #121215;
+        --skeleton-stroke: #ffffff14;
+        --skeleton-divider: #ffffff14;
+        --skeleton-line: #ffffff14;
         --skeleton-shine: #ffffff08;
       }
     }

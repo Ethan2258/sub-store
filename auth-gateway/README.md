@@ -1,6 +1,6 @@
 # Sub-Store 登录网关 (`auth-gateway`)
 
-为 Sub-Store 提供前置访问认证的轻量级独立服务，界面采用与前端一致的清爽现代中性设计（亮/暗自动跟随系统）。支持管理密码与 WebAuthn 通行密钥（Passkey），原生兼容 1Password、iCloud 钥匙串与浏览器自动填充。
+为 Sub-Store 提供前置访问认证的轻量级独立服务，界面采用与前端一致的极简黑白灰设计（亮/暗自动跟随系统）。支持管理密码与 WebAuthn 通行密钥（Passkey），原生兼容 1Password、iCloud 钥匙串与浏览器自动填充。
 
 <p align="center">
   <img src="../docs/screenshots/login-light.png" width="34%" alt="登录页（亮色）">

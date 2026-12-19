@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 ZHENG YI HENG
 
-// Modern neutral design layer for the default light and dark themes.
+// Pure monochrome Zinc design layer for the default light and dark themes.
 //
 // Surfaces are crisp solid layers separated by hairline borders and subtle
-// tonal steps, inspired by Linear / Vercel interfaces. Only floating top/bottom
+// tonal steps, inspired by Vercel / Shadcn interfaces. Only floating top/bottom
 // bars keep a light translucent blur. Colours come from src/themes/{light,dark}.ts;
 // other upstream themes fall back cleanly to their own colours.
 
@@ -150,6 +150,10 @@ html:root {
     background: var(--primary-color);
     border-color: transparent;
     box-shadow: none;
+
+    svg {
+      color: var(--button-text-color) !important;
+    }
   }
 
   .nut-button.nut-button--primary:not(.nut-button--plain):active {
@@ -902,6 +906,9 @@ html:root {
 
   .block-content a,
   .about-wrapper a {
-    color: var(--ds-accent-text) !important;
+    color: var(--primary-text-color) !important;
+    text-decoration: underline;
+    text-decoration-color: var(--ds-stroke-strong);
+    text-underline-offset: 3px;
   }
 }
