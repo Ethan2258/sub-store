@@ -21,7 +21,7 @@ updates:
     groups:
       frontend-minor:
         update-types: [minor, patch]
-  - package-ecosystem: npm
+  - package-ecosystem: cargo
     directory: /auth-gateway
     schedule:
       interval: weekly

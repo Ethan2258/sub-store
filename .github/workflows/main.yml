@@ -45,6 +45,16 @@ jobs:
         with:
           node-version-file: ".node-version"
 
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl,aarch64-unknown-linux-musl
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: auth-gateway
+
       - name: Install dependencies
         run: |
           corepack enable
@@ -52,8 +62,8 @@ jobs:
 
       - name: Check gateway and deployment
         run: |
-          npm ci --prefix auth-gateway --ignore-scripts
-          node --check auth-gateway/server.mjs
+          cargo test --manifest-path auth-gateway/Cargo.toml --locked
+          cargo build --release --manifest-path auth-gateway/Cargo.toml --locked
           pnpm check:gateway
           bash -n scripts/deploy.sh
           bash scripts/check-deploy.sh
@@ -78,13 +88,29 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Build static gateway binaries
+        if: github.event_name != 'pull_request'
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: aarch64-linux-gnu-gcc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools gcc-aarch64-linux-gnu
+          cargo build --release --manifest-path auth-gateway/Cargo.toml --locked --target x86_64-unknown-linux-musl
+          cargo build --release --manifest-path auth-gateway/Cargo.toml --locked --target aarch64-unknown-linux-musl
+
       - name: Zip
         if: github.event_name != 'pull_request'
         run: |
           cp LICENSE NOTICE dist/
-          cp LICENSE NOTICE auth-gateway/
           zip -qr dist.zip dist
-          zip -qr auth-gateway.zip auth-gateway -x 'auth-gateway/node_modules/*'
+          rm -rf stage-gateway
+          mkdir -p stage-gateway/auth-gateway/public
+          cp auth-gateway/target/x86_64-unknown-linux-musl/release/substore-auth stage-gateway/auth-gateway/substore-auth
+          cp auth-gateway/target/aarch64-unknown-linux-musl/release/substore-auth stage-gateway/auth-gateway/substore-auth-aarch64
+          chmod +x stage-gateway/auth-gateway/substore-auth stage-gateway/auth-gateway/substore-auth-aarch64
+          cp LICENSE NOTICE auth-gateway/README.md auth-gateway/nginx.conf.example auth-gateway/substore-auth.service.example stage-gateway/auth-gateway/
+          cp auth-gateway/public/webauthn-browser.LICENSE.txt stage-gateway/auth-gateway/public/
+          (cd stage-gateway && zip -qr "$OLDPWD/auth-gateway.zip" auth-gateway)
           unzip -p auth-gateway.zip auth-gateway/public/webauthn-browser.LICENSE.txt | grep 'Permission is hereby granted' > /dev/null
           unzip -p dist.zip dist/LICENSE | grep 'GNU GENERAL PUBLIC LICENSE' > /dev/null
           sha256sum dist.zip > dist.zip.sha256
@@ -97,7 +123,7 @@ jobs:
           {
             echo "Sub-Store 前端 ${{ steps.tag.outputs.version }}"
             echo
-            echo "默认主题是黑、白、灰的液态玻璃。压缩包里的 \`dist\` 可以直接作为前端静态文件，\`auth-gateway.zip\` 是配套的登录网关。"
+            echo "默认主题是黑、白、灰的液态玻璃。压缩包里的 \`dist\` 可以直接作为前端静态文件，\`auth-gateway.zip\` 是配套的登录网关（含 Linux x86_64 / aarch64 静态二进制）。"
             echo
             echo "### 本次改动"
             echo

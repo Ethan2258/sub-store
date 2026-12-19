@@ -59,6 +59,14 @@ jobs:
         with:
           node-version-file: ".node-version"
 
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: auth-gateway
+
       - name: Merge upstream master
         id: merge
         run: |
@@ -106,8 +114,8 @@ jobs:
           if ! (
             corepack enable &&
             pnpm install --frozen-lockfile &&
-            npm ci --prefix auth-gateway --ignore-scripts &&
-            node --check auth-gateway/server.mjs &&
+            cargo test --manifest-path auth-gateway/Cargo.toml --locked &&
+            cargo build --release --manifest-path auth-gateway/Cargo.toml --locked &&
             pnpm check:gateway &&
             bash -n scripts/deploy.sh &&
             bash scripts/check-deploy.sh &&

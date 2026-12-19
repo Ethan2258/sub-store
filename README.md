@@ -82,7 +82,7 @@ pnpm dev     # http://127.0.0.1:8888/
 pnpm build
 ```
 
-CI 还会跑 `pnpm check:locales`、`pnpm check:gateway`（先 `npm ci --prefix auth-gateway --ignore-scripts`）和 `node scripts/check-release.mjs`。
+CI 还会跑 `pnpm check:locales`、`cargo test` / `cargo build --release` + `pnpm check:gateway` 和 `node scripts/check-release.mjs`。
 
 ## 许可证
 
