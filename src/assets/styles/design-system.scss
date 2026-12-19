@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 ZHENG YI HENG
 
-// Black / white / grey design layer for the default light and dark themes.
+// Modern neutral design layer for the default light and dark themes.
 //
-// Surfaces are solid and separated by hairlines and a small step in
-// lightness, so cards, rows and controls read clearly without frosted glass.
-// Only bars and sheets that float over content keep a light blur. Colours
-// come from src/themes/{light,dark}.ts; themes without the newer tokens fall
-// back to their own colours.
+// Surfaces are crisp solid layers separated by hairline borders and subtle
+// tonal steps, inspired by Linear / Vercel interfaces. Only floating top/bottom
+// bars keep a light translucent blur. Colours come from src/themes/{light,dark}.ts;
+// other upstream themes fall back cleanly to their own colours.
 
 :root {
   --ds-surface-2: var(--surface-2, var(--compare-item-background-color));
@@ -173,11 +172,17 @@ html:root {
 
   .nut-button.nut-button--default:not(.nut-button--plain),
   .nut-button.nut-button--success:not(.nut-button--plain),
-  .nut-button.nut-button--danger:not(.nut-button--plain),
   .nut-button.nut-button--warning:not(.nut-button--plain),
   .nut-button.nut-button--info:not(.nut-button--plain) {
     color: var(--button-text-color);
     background: var(--primary-color);
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .nut-button.nut-button--danger:not(.nut-button--plain) {
+    color: #ffffff;
+    background: var(--danger-color);
     border-color: transparent;
     box-shadow: none;
   }
@@ -530,31 +535,29 @@ html:root {
     margin-top: 0 !important;
   }
 
-  // Icons sit on a neutral tile, so logos of any shape line up.
+  // Icons sit on a clean neutral tile, so logos of any shape line up.
   .sub-item-wrapper .nut-avatar {
     display: grid !important;
     place-items: center;
-    width: 42px !important;
-    height: 42px !important;
+    width: 40px !important;
+    height: 40px !important;
     margin-right: 14px !important;
-    border-radius: 11px !important;
+    border-radius: 10px !important;
     background: var(--ds-surface-2) !important;
+    border: 1px solid var(--ds-stroke);
     overflow: hidden;
 
     img {
-      width: 70% !important;
-      height: 70% !important;
+      width: 68% !important;
+      height: 68% !important;
       object-fit: contain;
     }
   }
 
-  // The default Sub-Store logo is pink or teal; keep it in the grey palette.
-  // Vite emits it as images/logo-<hash>.png (or logo-red / logo-green), so
-  // this also covers file, share, archive and editor icons.
-  .sub-item-wrapper .is-default-icon img,
-  img[src*="/images/logo-"] {
-    filter: grayscale(1) contrast(1.15);
-    opacity: 0.9;
+  // Keep default Sub-Store logo crisp without harsh contrast distortion.
+  .sub-item-wrapper .is-default-icon img {
+    filter: none;
+    opacity: 0.95;
   }
 
   .sub-item-title {
@@ -578,8 +581,109 @@ html:root {
   }
 }
 
-// 我的: the setting rows read as one grouped list instead of separate cards.
+// 我的: grouped settings rows, clean sync summary card, and unobstructed footer.
 html:root .my-page-wrapper {
+  padding-bottom: calc(88px + env(safe-area-inset-bottom)) !important;
+
+  @media screen and (min-width: 768px) {
+    padding-bottom: 36px !important;
+  }
+
+  .profile-block .info {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px !important;
+    margin: 12px 0 16px !important;
+    background: var(--card-color);
+    border: 1px solid var(--ds-stroke);
+    border-radius: var(--item-card-radios);
+    box-shadow: var(--ds-card-shadow);
+
+    .avatar-wrapper {
+      flex: 1 1 auto;
+      min-width: 0;
+      max-width: none !important;
+
+      .nut-avatar {
+        width: 48px !important;
+        height: 48px !important;
+        flex-shrink: 0;
+        border-radius: 12px !important;
+        background: var(--ds-surface-2) !important;
+        border: 1px solid var(--ds-stroke);
+        overflow: hidden;
+
+        img,
+        .nut-icon__img {
+          width: 100% !important;
+          height: 100% !important;
+          object-fit: cover;
+        }
+      }
+
+      .name {
+        flex: 1 1 auto;
+        min-width: 0;
+        max-width: none !important;
+        margin-left: 12px !important;
+
+        p.title {
+          font-size: 15px !important;
+          font-weight: 600 !important;
+          line-height: 1.35;
+        }
+
+        .des {
+          margin-top: 3px !important;
+          font-size: 12px !important;
+          line-height: 1.4;
+          color: var(--comment-text-color);
+        }
+      }
+    }
+
+    .actions {
+      flex: 0 0 auto;
+      flex-direction: row !important;
+      align-items: center;
+      gap: 8px;
+      margin-left: 0 !important;
+
+      .upload-btn,
+      .download-btn {
+        width: auto !important;
+        min-width: 68px;
+        height: 32px !important;
+        padding: 0 12px !important;
+        margin-top: 0 !important;
+        border-radius: 8px !important;
+        font-size: 13px !important;
+        font-weight: 500;
+      }
+    }
+
+    @media screen and (max-width: 430px) {
+      flex-wrap: wrap;
+
+      .avatar-wrapper {
+        width: 100%;
+      }
+
+      .actions {
+        width: 100%;
+        padding-top: 12px;
+        border-top: 1px solid var(--divider-color);
+
+        .upload-btn,
+        .download-btn {
+          flex: 1 1 0;
+        }
+      }
+    }
+  }
+
   .config-card {
     position: relative;
     margin-top: 0 !important;
@@ -628,20 +732,118 @@ html:root .my-page-wrapper {
     border-bottom-left-radius: var(--item-card-radios) !important;
     border-bottom-right-radius: var(--item-card-radios) !important;
   }
+
+  .env-block {
+    flex-direction: row !important;
+    gap: 8px;
+    margin-top: 24px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: var(--ds-surface-2);
+    border: 1px solid var(--ds-stroke);
+    color: var(--lowest-text-color);
+    font-size: 12px !important;
+    line-height: 1;
+
+    img {
+      width: 18px !important;
+      height: 18px !important;
+      opacity: 0.65 !important;
+    }
+
+    p {
+      margin: 0;
+    }
+  }
+}
+
+// Editor refinements: cleaner field tips, ellipsis inputs, modern sticky action bar.
+html:root .form-block-wrapper {
+  .label-tips .tips span,
+  .button-tips {
+    color: var(--ds-accent-text) !important;
+    text-decoration: none !important;
+    font-size: 12px !important;
+    font-weight: 500;
+    opacity: 0.9;
+  }
+
+  .nut-input .input-text {
+    text-overflow: ellipsis;
+  }
+
+  .nut-radio .nut-radio__button {
+    height: 28px !important;
+    padding: 0 11px !important;
+    font-size: 13px !important;
+  }
+}
+
+html:root .bottom-btn-wrapper {
+  background: var(--nav-bar-color) !important;
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border-top: 1px solid var(--ds-stroke) !important;
+  gap: 10px;
+  padding-top: 10px !important;
+  padding-bottom: calc(10px + env(safe-area-inset-bottom)) !important;
+
+  .btn {
+    height: 40px !important;
+    border-radius: 10px !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
+  }
+
+  .compare-btn {
+    flex: 0 0 36%;
+    width: auto !important;
+  }
+
+  .submit-btn {
+    flex: 1 1 auto;
+    width: auto !important;
+  }
 }
 
 // Top bar title.
 html:root .nav-bar-wrapper .nut-navbar .nut-navbar__title .title {
-  font-size: 17px !important;
+  font-size: 16px !important;
   font-weight: 600 !important;
+  letter-spacing: -0.01em;
 }
 
-// Wide screens: top bar flush with the page, sidebar as a plain nav column.
+// Wide screens: full-viewport top bar backdrop aligned with content column, clean nav rail.
 @media screen and (min-width: 768px) {
+  html:root .nav-bar-wrapper::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 100vw;
+    transform: translateX(-50%);
+    z-index: -1;
+    background: var(--nav-bar-color);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    border-bottom: 1px solid var(--ds-stroke);
+    pointer-events: none;
+  }
+
   html:root .nav-bar-wrapper nav .nut-navbar {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border-radius: 0 !important;
-    box-shadow: 0 1px 0 var(--ds-stroke) !important;
+    box-shadow: none !important;
     border-bottom: 0 !important;
+  }
+
+  html:root .editor-section-tabs {
+    border-radius: 0 0 14px 14px !important;
+    border: 1px solid var(--ds-stroke);
+    border-top: 0;
   }
 
   html:root .side-bar-wrapper {
@@ -651,17 +853,32 @@ html:root .nav-bar-wrapper .nut-navbar .nut-navbar__title .title {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     padding: 0 !important;
-    transform: translateX(calc(-100% - 12px)) !important;
+    transform: translateX(calc(-100% - 16px)) !important;
 
     .menu-items {
-      gap: 2px !important;
+      gap: 4px !important;
     }
 
     .menu-item {
       margin: 0 !important;
-      padding: 10px 14px !important;
+      padding: 9px 14px !important;
+      border-radius: 10px;
+      transition: background-color 0.15s ease, color 0.15s ease;
+
+      &:hover:not(.active) {
+        background: var(--ds-surface-2);
+        color: var(--primary-text-color) !important;
+      }
+
+      .nut-icon,
+      svg {
+        font-size: 18px !important;
+        width: 18px !important;
+        height: 18px !important;
+      }
 
       .label {
+        font-size: 14px !important;
         font-weight: 500 !important;
       }
     }

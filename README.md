@@ -1,102 +1,190 @@
-# Sub Store
+<div align="center">
+  <img src="public/favicon.svg" width="68" height="68" alt="Sub-Store Logo" />
+  <h1>Sub-Store</h1>
+  <p>
+    清爽现代中性风格的 Sub-Store 前端重制版，附带零依赖 Rust 登录网关（密码 / Passkey）
+  </p>
+  <p>
+    <a href="https://github.com/Ethan2258/sub-store/releases/latest">
+      <img src="https://img.shields.io/github/v/release/Ethan2258/sub-store?style=flat-square&color=4f46e5" alt="Latest Release" />
+    </a>
+    <a href="https://github.com/Ethan2258/sub-store/actions/workflows/main.yml">
+      <img src="https://img.shields.io/github/actions/workflow/status/Ethan2258/sub-store/main.yml?branch=master&label=release&style=flat-square" alt="Release CI" />
+    </a>
+    <a href="https://github.com/Ethan2258/sub-store/actions/workflows/sync-upstream.yml">
+      <img src="https://img.shields.io/github/actions/workflow/status/Ethan2258/sub-store/sync-upstream.yml?label=upstream%20sync&style=flat-square" alt="Upstream Sync" />
+    </a>
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/license-GPL--3.0-475569?style=flat-square" alt="GPL-3.0 License" />
+    </a>
+  </p>
+  <p>
+    <a href="#界面预览">界面预览</a> ·
+    <a href="#核心改进">核心改进</a> ·
+    <a href="#发布产物">发布产物</a> ·
+    <a href="#快速部署">快速部署</a> ·
+    <a href="auth-gateway/README.md">登录网关</a> ·
+    <a href="#本地开发">本地开发</a>
+  </p>
+</div>
 
-暖灰配色的 Sub-Store 前端，基于 [sub-store-org/Sub-Store-Front-End](https://github.com/sub-store-org/Sub-Store-Front-End)。界面重新设计过，功能和上游一致，可以直接替换上游前端。
+基于 [sub-store-org/Sub-Store-Front-End](https://github.com/sub-store-org/Sub-Store-Front-End) 构建，保留全部上游功能与配置兼容性，可直接替换现有 Sub-Store 前端静态文件，并每日自动同步上游更新。
 
-<p align="center">
-  <img src="docs/screenshots/mobile-dark-subs.png" width="24%" alt="订阅列表（暗色）">
-  <img src="docs/screenshots/mobile-light-subs.png" width="24%" alt="订阅列表（亮色）">
-  <img src="docs/screenshots/mobile-dark-editor.png" width="24%" alt="订阅编辑">
-  <img src="docs/screenshots/mobile-light-my.png" width="24%" alt="我的">
-</p>
+---
 
-<p align="center">
-  <img src="docs/screenshots/desktop-dark.png" width="90%" alt="电脑宽屏">
-</p>
+## 界面预览
 
-截图使用示例数据。
+### 宽屏桌面端（暗色 / 亮色）
 
-## 界面
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/desktop-dark.png" alt="桌面端暗色模式" />
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/desktop-light.png" alt="桌面端亮色模式" />
+    </td>
+  </tr>
+</table>
 
-- **暖灰主题**：亮色是象牙白底配白色卡片，暗色是暖炭灰；只用一种陶土色点缀主按钮、开关、选中的选项、当前标签和侧栏当前页。卡片是实色加细边框，只有顶栏、底栏这类悬浮条带有轻微模糊。亮色和暗色下文字对比度都达到 WCAG AA。设置里仍可切换上游的其他主题。
-- **订阅卡片**：已用流量直接铺在卡片底色上（宽度等于已用比例，超过 90% 加深），百分比接在流量后面，例如「1.23 GB / 100 GB · 1.2%」；用量不到 3% 时不画底色。在「我的 → 更多设置 → 订阅进度样式」里可以关掉。
-- **更清楚的选项**：筛选（全部 / 海外 / …）和编辑页分区是胶囊标签；「来源」「合并来源」这类按钮式选项，选中项实心填充，未选中项淡化。
-- **统一的图标**：没有自定义图标的订阅、文件、分享显示灰色的默认图标，放在中性底块上；自定义图标保留原色。
-- **我的**：设置项按分组排成列表，像系统设置一样。
-- **电脑宽屏**：顶栏贴合页面，侧栏是内容左侧的导航列，当前页有底色；在 Windows 100% 缩放下小字也清楚。
-- **通知**：浮起的小卡片，没有倒计时进度条，新通知替换旧通知，不会叠在一起。
-- **动效**：页面切换淡入或左右滑动，底栏当前标签的底块跟着滑动，按下有回弹，弹窗和通知有进出场动画；系统开启「减弱动态效果」时全部关闭。
-- **关于页**：显示实际的发布版本（如 `v2.34.6-77`）并链接到对应 Release 和源代码，保留上游署名和 GPL-3.0 许可证信息。
+### 移动端与登录网关
 
-## 速度
+<table>
+  <tr>
+    <td width="25%"><img src="docs/screenshots/mobile-dark-subs.png" alt="订阅列表（暗色）" /></td>
+    <td width="25%"><img src="docs/screenshots/mobile-light-subs.png" alt="订阅列表（亮色）" /></td>
+    <td width="25%"><img src="docs/screenshots/mobile-dark-editor.png" alt="订阅编辑" /></td>
+    <td width="25%"><img src="docs/screenshots/mobile-light-my.png" alt="我的" /></td>
+  </tr>
+</table>
 
-- 首页只下载订阅页用到的代码和当前语言，并在 HTML 里提前开始下载；其他标签页在空闲时预取，编辑器、日志和二维码库用到时才加载。首页脚本约 0.68 MB（gzip 后约 227 KB）。文件名带内容哈希，可以长期缓存。
-- 启动时订阅、组合、文件、分享、同步配置和设置并行请求，订阅列表一到就开始查流量。
-- 浏览器会记住每个订阅上次的流量（只存订阅名和用量数字，不存链接和节点，保留 7 天），打开页面立即显示，新数据回来后自动替换。
-- 脚本加载完之前先显示和页面布局、配色一致的占位卡片，刷新时不会闪成别的样式。
+<details>
+  <summary>查看可选 Rust 登录网关页面截图（亮色 / 暗色）</summary>
+  <br />
+  <p align="center">
+    <img src="docs/screenshots/login-light.png" width="32%" alt="登录网关（亮色）" />
+    &nbsp;&nbsp;
+    <img src="docs/screenshots/login-dark.png" width="32%" alt="登录网关（暗色）" />
+  </p>
+</details>
 
-## 登录网关（可选）
+> 以上界面截图均使用虚构示例数据渲染。
 
-`auth-gateway/` 是放在 Sub-Store 前面的登录页，配色和前端一致：管理密码、通行密钥（Passkey），1Password、iCloud 钥匙串等密码管理器可以直接填充。部署方法见 [auth-gateway/README.md](auth-gateway/README.md)。每个 Release 都附带 `auth-gateway.zip`。
+---
 
-## 部署
+## 核心改进
 
-一键脚本，需要 Linux、root 和 `curl unzip sha256sum realpath flock`，新装还需要 systemd：
+### 现代中性界面
+- **冷调中性色板**：亮色采用清爽浅灰白底（`#f8fafc`）配纯白卡片，暗色采用深石墨底（`#0b0d11`）配微抬升卡片，以克制靛蓝作为唯一主强调色；亮/暗文本与按钮对比度均满足 WCAG AA 标准（设置中仍可切换上游其他主题）。
+- **直观流量进度与预警**：已用流量以柔和进度底色平铺在订阅卡片上并展示百分比；用量低于 3% 保持卡片纯净，达到 90% 自动切换柔和红色预警底色。可在「我的 → 更多设置 → 订阅进度样式」中开关。
+- **规整布局与细节打磨**：宽屏桌面端采用通栏半透明顶栏与对齐左侧导航栏；筛选栏与编辑分区改为胶囊标签；「我的」页面采用同步概览卡片与分组列表；全面重绘配套 SVG / PWA / Apple Touch 图标。
+- **克制动效与可访问性**：浮起单条式通知卡片、底栏滑动指示胶囊与页面过渡动画；系统开启「减弱动态效果」时自动全部关闭。
+- **清晰版本溯源**：关于页展示实际构建版本标签，直链对应 GitHub Release、源码快照与 GPL-3.0 许可证。
+
+### 首屏加载与性能优化
+- **按需拆分与预加载**：首屏仅下载订阅列表及当前语言包，并通过 HTML `modulepreload` 提前并行拉取；其余标签页空闲时预取，代码编辑器、日志与二维码等重型依赖按需加载。静态资源带十六进制内容哈希，适配后端长期不可变缓存。
+- **并行初始化与秒开缓存**：启动时并行请求订阅、组合、文件、同步配置与设置，订阅列表到达后立即查询流量；浏览器本地仅缓存订阅名与流量数值（7 天有效，不保存链接与节点信息），打开即可呈现上次用量并在新数据返回后静默刷新。
+- **零闪烁同色骨架屏**：脚本执行前即渲染与当前系统亮/暗配色完全一致的占位骨架，刷新不闪屏。
+
+### 零依赖 Rust 登录网关（可选）
+- `auth-gateway/` 是使用纯 Rust 编写的独立前置认证网关，前端模板与 WebAuthn 脚本编译期直接内嵌，发布包提供 Linux `x86_64` 与 `aarch64` musl 静态单二进制，无需安装 Node.js。
+- 支持管理密码（`scrypt`）与 WebAuthn 通行密钥（Passkey 条件自动填充，兼容 1Password、iCloud 钥匙串），内置单 IP 失败锁定与全局并发限流。完整部署文档见 [auth-gateway/README.md](auth-gateway/README.md)。
+
+---
+
+## 发布产物
+
+每次推送到 `master`（纯文档改动除外）都会自动执行完整构建与测试，并发布带版本号标签（格式 `上游版本号-运行编号`）的 [GitHub Release](https://github.com/Ethan2258/sub-store/releases/latest)：
+
+| 产物文件 | 内容与用途 |
+| --- | --- |
+| `dist.zip` | 前端静态构建产物（解压后为 `dist/`，含 `LICENSE` 与 `NOTICE`），可直接替换上游前端 |
+| `dist.zip.sha256` | `dist.zip` 的 SHA-256 校验文件 |
+| `auth-gateway.zip` | Rust 登录网关发布包（解压后为 `auth-gateway/`，含 Linux `x86_64` / `aarch64` 静态二进制、Nginx/systemd 示例与许可证） |
+| `auth-gateway.zip.sha256` | `auth-gateway.zip` 的 SHA-256 校验文件 |
+
+---
+
+## 快速部署
+
+### 方式一：一键脚本部署 / 更新前端（Linux）
+
+依赖 `root` 权限与 `curl`、`unzip`、`sha256sum`、`realpath`、`flock`（全新安装还需要 `systemd`）：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Ethan2258/sub-store/master/scripts/deploy.sh | bash
 ```
 
-脚本会校验下载的 SHA-256。已有安装只更新前端，旧版本保留；回滚时停止服务，把前端符号链接指回上一版再启动。Docker 需要把前端目录单独挂载出来，没挂载时脚本会给出具体步骤。新装的服务只监听 `127.0.0.1:3001`，请自己配 HTTPS 反向代理（参考 `auth-gateway/nginx.conf.example`）。
+- **自动校验与原子切换**：自动校验 `dist.zip.sha256`，保留旧版目录支持随时回滚。
+- **已有安装无感更新**：自动识别正在运行的本机 Sub-Store 进程或 Docker 容器（如 `xream/sub-store`）并仅更新挂载出的前端目录，不动后端与数据；若容器未挂载前端目录，脚本会输出精确的一次性挂载指引。
+- **全新安装默认仅监听回环**：新装服务监听 `127.0.0.1:3001`，请务必配合 HTTPS 反向代理对外提供服务（切勿直接暴露后端端口）。
 
-也可以手动部署，让后端同时提供前端页面：
+### 方式二：手动或 Docker 挂载部署
 
 ```bash
 mkdir -p ~/sub-store && cd ~/sub-store
-curl -fLO https://github.com/sub-store-org/Sub-Store/releases/latest/download/sub-store.bundle.js
-curl -fLO https://github.com/Ethan2258/sub-store/releases/latest/download/dist.zip
+curl -fsSLO https://github.com/sub-store-org/Sub-Store/releases/latest/download/sub-store.bundle.js
+curl -fsSLO https://github.com/Ethan2258/sub-store/releases/latest/download/dist.zip
+curl -fsSLO https://github.com/Ethan2258/sub-store/releases/latest/download/dist.zip.sha256
+sha256sum -c dist.zip.sha256
 rm -rf dist && unzip -q dist.zip
 
 SUB_STORE_BACKEND_MERGE=true \
 SUB_STORE_BACKEND_API_HOST=127.0.0.1 \
 SUB_STORE_BACKEND_API_PORT=3001 \
 SUB_STORE_FRONTEND_PATH="$PWD/dist" \
-SUB_STORE_FRONTEND_BACKEND_PATH=/换成一串随机路径 \
+SUB_STORE_FRONTEND_BACKEND_PATH=/替换为随机路径 \
 node sub-store.bundle.js
 ```
 
-然后通过 HTTPS 反向代理访问，在前端里填上同样的后端路径，不要把后端端口直接开放到公网。用 Docker（如 `xream/sub-store`）时，把 `dist` 挂载进容器，并让 `SUB_STORE_FRONTEND_PATH` 指向它。
+使用 Docker（如 `xream/sub-store`）时，将解压后的 `dist` 目录通过 `-v` 挂载进容器，并将环境变量 `SUB_STORE_FRONTEND_PATH` 指向该挂载路径即可。
 
-## 发布与同步
+### 方式三：接入 Rust 登录网关（可选）
 
-- `master` 每次改动都会自动发布 [Release](../../releases)（只改文档和 `docs/` 时不发布）。标签是 `版本号-运行编号`，例如 `2.34.6-77`。最新版可直接下载 `releases/latest/download/dist.zip` 和 `auth-gateway.zip`，旁边的 `.sha256` 是校验和。
-- 每天自动同步上游，构建和检查通过后才合并并发布。有冲突时会开 PR 或 Issue 等待手动处理；上游改了工作流文件时，需要一个带 `workflow` 权限的 `SYNC_TOKEN` 密钥才能自动处理。
+需要为 Sub-Store 站点增加统一密码 / Passkey 登录页时，请参照 [auth-gateway/README.md](auth-gateway/README.md) 下载 `auth-gateway.zip` 并配置 Nginx `auth_request` 与 systemd 服务。
+
+---
+
+## 自动同步上游
+
+仓库每天定时运行 [`sync-upstream.yml`](.github/workflows/sync-upstream.yml) 同步 `sub-store-org/Sub-Store-Front-End` 的 `master` 分支：
+- 自动保留本仓库独占配置与设计层文件，重新应用依赖安全覆写，并在全部多语言、前端构建、Rust 网关单元测试与端到端校验通过后自动合并并触发新 Release。
+- 若遇到冲突或校验失败，自动创建 Pull Request 或 Issue 提醒人工处理（上游修改工作流文件时需配置具备 `workflow` 权限的 `SYNC_TOKEN`）。
+
+---
 
 ## 本地开发
 
-需要 Node.js 24 和 pnpm 11。
+前端需要 **Node.js 24** 与 **pnpm 11**；登录网关需要 **Rust stable** 工具链。
 
 ```bash
 corepack enable
-pnpm i
-pnpm dev     # http://127.0.0.1:8888/
-pnpm build
+pnpm install --frozen-lockfile
+pnpm dev     # 启动前端开发服务器 http://127.0.0.1:8888/
+pnpm build   # 类型检查并构建生产静态包
 ```
 
-CI 还会跑 `pnpm check:locales`、`cargo test` / `cargo build --release` + `pnpm check:gateway` 和 `node scripts/check-release.mjs`。
+本地运行与 CI 相同的完整校验套件：
 
-## 许可证
-
-[GPL-3.0](LICENSE)，版权和第三方许可证见 [NOTICE](NOTICE)。
-
+```bash
+pnpm check:locales
+cargo test --manifest-path auth-gateway/Cargo.toml --locked
+cargo build --release --manifest-path auth-gateway/Cargo.toml --locked
+pnpm check:gateway
+node scripts/check-release.mjs
 ```
+
+---
+
+## 许可证与致谢
+
+本项目遵循 [GPL-3.0](LICENSE) 开源许可证，完整版权归属与第三方组件许可说明见 [NOTICE](NOTICE)。
+
+```text
 Copyright (C) Sub-Store 前端的原作者和贡献者
 Copyright (C) 2026 ZHENG YI HENG（本仓库的修改）
 ```
 
-本仓库的修改同样按 GPL-3.0 提供，可以在[与上游的对比](https://github.com/sub-store-org/Sub-Store-Front-End/compare/master...Ethan2258:sub-store:master)里查看。每个 Release 的压缩包都附带 `LICENSE` 和 `NOTICE`，发布说明里有对应源代码的链接。第三方代码保留各自的许可证：`src/views/editCode/` 下两处来自 CodeMirror（MIT），`auth-gateway/public/webauthn-browser.js` 来自 [@simplewebauthn/browser](https://github.com/MasterKale/SimpleWebAuthn)（MIT）。
-
-## 致谢
-
-- [Sub-Store](https://github.com/sub-store-org/Sub-Store) 与前端上游的维护者。
-- @KOP-XIAO 的 resource-parser。
-- @Orz-3 和 @58xinian 的图标。
+- 全部修改均以 GPL-3.0 公开，可在[与上游仓库的代码对比](https://github.com/sub-store-org/Sub-Store-Front-End/compare/master...Ethan2258:sub-store:master)中完整审阅。
+- 第三方 MIT 组件：`src/views/editCode/` 下部分模块来自 CodeMirror，`auth-gateway/public/webauthn-browser.js` 来自 [@simplewebauthn/browser](https://github.com/MasterKale/SimpleWebAuthn)。
+- 感谢 [Sub-Store](https://github.com/sub-store-org/Sub-Store) 与前端上游维护者、@KOP-XIAO 的 resource-parser，以及 @Orz-3 和 @58xinian 提供的图标资源。

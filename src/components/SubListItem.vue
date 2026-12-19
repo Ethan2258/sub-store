@@ -1235,12 +1235,14 @@ const refreshSubFlowsIfNeeded = async () => {
     z-index: -1;
     max-width: 100%;
     border-radius: 0;
-    background: var(--flow-fill, rgba(127, 127, 127, 0.1));
+    background: var(--flow-fill, rgba(79, 70, 229, 0.06));
+    border-right: 1px solid var(--flow-edge, transparent);
     pointer-events: none;
     transition: width 0.4s ease;
 
     &.is-high {
-      background: var(--flow-fill-high, rgba(127, 127, 127, 0.18));
+      background: var(--flow-fill-high, rgba(239, 68, 68, 0.12));
+      border-right-color: var(--flow-edge-high, rgba(239, 68, 68, 0.28));
     }
   }
 }

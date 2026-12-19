@@ -121,9 +121,17 @@ jobs:
         run: |
           previous="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
           {
-            echo "Sub-Store 前端 ${{ steps.tag.outputs.version }}"
+            echo "## Sub-Store ${{ steps.tag.outputs.release_tag }}"
             echo
-            echo "默认主题是黑、白、灰的液态玻璃。压缩包里的 \`dist\` 可以直接作为前端静态文件，\`auth-gateway.zip\` 是配套的登录网关（含 Linux x86_64 / aarch64 静态二进制）。"
+            echo "清爽现代中性风 Sub-Store 前端重制版（基于上游 \`${{ steps.tag.outputs.version }}\`），附带零依赖 Rust 静态编译登录网关（支持管理密码与 Passkey）。"
+            echo
+            echo "### 发布产物"
+            echo
+            echo "| 文件 | 说明 |"
+            echo "| --- | --- |"
+            echo "| \`dist.zip\` | 前端静态构建产物（解压后为 \`dist/\`，可直接替换上游前端） |"
+            echo "| \`auth-gateway.zip\` | Rust 静态登录网关（解压后为 \`auth-gateway/\`，含 Linux \`x86_64\` / \`aarch64\` musl 单二进制、Nginx 与 systemd 配置示例） |"
+            echo "| \`*.sha256\` | 对应压缩包的 SHA-256 校验文件 |"
             echo
             echo "### 本次改动"
             echo
@@ -137,7 +145,7 @@ jobs:
             echo
             echo "### 许可证"
             echo
-            echo "GPL-3.0，基于 [sub-store-org/Sub-Store-Front-End](https://github.com/sub-store-org/Sub-Store-Front-End) 修改。两个压缩包里都附带 \`LICENSE\` 和 \`NOTICE\`，这一版的源代码：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/${{ steps.tag.outputs.release_tag }}"
+            echo "GPL-3.0，基于 [sub-store-org/Sub-Store-Front-End](https://github.com/sub-store-org/Sub-Store-Front-End) 修改。两个压缩包均附带 \`LICENSE\` 与 \`NOTICE\`，本版本对应源代码：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/${{ steps.tag.outputs.release_tag }}"
           } > release-notes.md
 
       - name: Publish release

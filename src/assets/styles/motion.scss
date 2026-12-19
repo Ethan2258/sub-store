@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 ZHENG YI HENG
 
-// Motion for the liquid glass look: page transitions, press feedback, popups
-// and notifications. Everything here is switched off by reduced-motion-fix.scss
-// (and pageTransitions.ts) when the system asks for reduced motion.
+// Motion for the modern neutral design: page transitions, press feedback,
+// popups and notifications. Everything here is switched off by
+// reduced-motion-fix.scss (and pageTransitions.ts) when reduced motion is on.
 //
 // Press feedback uses the `scale` property instead of `transform`, so it adds
 // to transforms an element already has (such as the rotated expand arrow on
@@ -92,7 +92,7 @@
 }
 
 // ---------------------------------------------------------------------------
-// Tab bar: the glass capsule slides between tabs (TabBarCapsule.vue); the
+// Tab bar: the active capsule slides between tabs (TabBarCapsule.vue); the
 // icon that becomes active pops, and a pressed icon sinks.
 
 .tab-bar-wrapper .nut-tabbar-item {
@@ -300,7 +300,7 @@ html[data-page-transition] {
 }
 
 :root[data-theme="dark"][data-page-transition]::view-transition {
-  background: #000;
+  background: #0b0d11;
 }
 
 // Switching tabs: the old page fades out, the new one rises in.

@@ -2,9 +2,9 @@
   SPDX-License-Identifier: GPL-3.0-only
   Copyright (C) 2026 ZHENG YI HENG
 
-  The glass capsule behind the active tab. It is one element that slides to
-  the tab that becomes active and briefly stretches on the way, like a drop of
-  liquid, instead of a separate capsule appearing under each tab.
+  The sliding capsule behind the active tab. It is one element that slides to
+  the tab that becomes active and briefly stretches on the way, instead of a
+  separate capsule appearing under each tab.
   Place it as the first child of <nut-tabbar> so the tab icons draw above it.
 -->
 <template>
