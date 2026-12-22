@@ -48,6 +48,7 @@ export default {
     'accent-text': '#fafafa',
     'surface-2': '#1c1c20',
     'surface-3': '#27272a',
+    'hover-fill': '#ffffff0d',
     'stroke': '#ffffff14',
     'stroke-strong': '#ffffff26',
     'focus-ring': '#fafafa2e',
@@ -55,8 +56,6 @@ export default {
     'float-shadow': '0 20px 44px #000000a6, 0 2px 8px #00000066',
     'flow-fill': '#ffffff0a',
     'flow-fill-high': '#ffffff14',
-    'flow-edge': '#ffffff1f',
-    'flow-edge-high': '#ffffff42',
     // Kept for components that still read legacy glass token names.
     'glass-stroke': '#ffffff14',
     'glass-highlight': 'transparent',

@@ -190,8 +190,7 @@
               </template>
               <template v-else-if="typeof flow === 'object'">
                 <span :title="flow.planName">
-                  {{ flow.firstLine
-                  }}<template v-if="showFlowMeter"> · {{ flowMeter.label }}</template>
+                  {{ flowFirstLine }}
                 </span>
                 <span :title="flow.planName">{{ flow.secondLine }}</span>
               </template>
@@ -665,6 +664,16 @@ const simpleSubDetailLine = computed(() => {
 
   return appendRemarkToSimpleDetailLine(baseLine);
 });
+// "1.23 GB / 100 GB · 1.2%", in the single- and dual-column lists alike.
+const flowFirstLine = computed(() => {
+  if (typeof flow.value === "string") {
+    return flow.value;
+  }
+
+  return showFlowMeter.value
+    ? `${flow.value.firstLine} · ${flowMeter.value.label}`
+    : flow.value.firstLine;
+});
 const nonSimpleLineTitle = computed(() => {
   return props.type === "sub" && typeof flow.value === "object"
     ? flow.value.planName
@@ -679,7 +688,7 @@ const nonSimplePrimaryLine = computed(() => {
     return flow.value;
   }
 
-  return flow.value.firstLine;
+  return flowFirstLine.value;
 });
 const nonSimpleSecondLine = computed(() => {
   if (props.type === "collection") {
@@ -1236,13 +1245,11 @@ const refreshSubFlowsIfNeeded = async () => {
     max-width: 100%;
     border-radius: 0;
     background: var(--flow-fill, rgba(127, 127, 127, 0.05));
-    border-right: 1px solid var(--flow-edge, transparent);
     pointer-events: none;
     transition: width 0.4s ease;
 
     &.is-high {
       background: var(--flow-fill-high, rgba(127, 127, 127, 0.1));
-      border-right-color: var(--flow-edge-high, rgba(127, 127, 127, 0.24));
     }
   }
 }
