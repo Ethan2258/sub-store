@@ -11,6 +11,7 @@
 :root {
   --ds-surface-2: var(--surface-2, var(--compare-item-background-color));
   --ds-surface-3: var(--surface-3, var(--divider-color));
+  --ds-hover: var(--hover-fill, var(--ds-surface-2));
   --ds-stroke: var(--stroke, var(--divider-color));
   --ds-stroke-strong: var(--stroke-strong, var(--divider-color));
   --ds-focus: var(--focus-ring, rgba(127, 127, 127, 0.35));
@@ -530,6 +531,15 @@ html:root {
     margin: 8px 0 !important;
   }
 
+  // In two columns the grid's gap does the spacing.
+  .dual-column {
+    gap: 12px !important;
+
+    > .draggable-item {
+      margin: 0 !important;
+    }
+  }
+
   .sub-item-wrapper {
     padding: 14px 16px !important;
     align-items: center;
@@ -540,7 +550,8 @@ html:root {
   }
 
   // Icons sit on a clean neutral tile, so logos of any shape line up.
-  .sub-item-wrapper .nut-avatar {
+  .sub-item-wrapper .nut-avatar,
+  .sub-item-wrapper .archives-item-icon {
     display: grid !important;
     place-items: center;
     width: 40px !important;
@@ -555,6 +566,29 @@ html:root {
       width: 68% !important;
       height: 68% !important;
       object-fit: contain;
+    }
+
+    // The default logos have wide transparent margins (the grey one more than
+    // the coloured one); scale them so both glyphs come out at about 23px.
+    // Vite emits them as images/logo-<hash>.png and images/logo-red-<hash>.png.
+    img[src*="/images/logo-"] {
+      width: 84% !important;
+      height: 84% !important;
+    }
+
+    img[src*="/images/logo-red-"] {
+      width: 100% !important;
+      height: 100% !important;
+    }
+  }
+
+  // The coloured logo (恢复默认图标) is pale teal and white, drawn for a dark
+  // square like the original app icon; it washes out on the light tile. Icons
+  // shown in one colour are black in the light theme and keep that tile.
+  &[data-theme="light"] .sub-item-wrapper {
+    .nut-avatar:not(.sub-item-customer-icon):has(img[src*="/images/logo-"]:not([src*="/images/logo-red-"])),
+    .archives-item-icon:has(img[src*="/images/logo-"][style*="filter: none"]:not([src*="/images/logo-red-"])) {
+      background: #18181b !important;
     }
   }
 
@@ -661,7 +695,7 @@ html:root .my-page-wrapper {
         min-width: 68px;
         height: 32px !important;
         padding: 0 12px !important;
-        margin-top: 0 !important;
+        margin: 0 !important;
         border-radius: 8px !important;
         font-size: 13px !important;
         font-weight: 500;
@@ -732,6 +766,12 @@ html:root .my-page-wrapper {
     border-top-right-radius: var(--item-card-radios) !important;
   }
 
+  // The next card draws the divider, so a card inside the group has no
+  // bottom border of its own.
+  .config-card:has(+ .config-card) {
+    border-bottom-width: 0 !important;
+  }
+
   .config-card:not(:has(+ .config-card)) {
     border-bottom-left-radius: var(--item-card-radios) !important;
     border-bottom-right-radius: var(--item-card-radios) !important;
@@ -794,6 +834,7 @@ html:root .bottom-btn-wrapper {
 
   .btn {
     height: 40px !important;
+    margin: 0 !important;
     border-radius: 10px !important;
     font-size: 14px !important;
     font-weight: 600 !important;
@@ -870,7 +911,7 @@ html:root .nav-bar-wrapper .nut-navbar .nut-navbar__title .title {
       transition: background-color 0.15s ease, color 0.15s ease;
 
       &:hover:not(.active) {
-        background: var(--ds-surface-2);
+        background: var(--ds-hover);
         color: var(--primary-text-color) !important;
       }
 

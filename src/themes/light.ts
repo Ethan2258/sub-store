@@ -36,7 +36,7 @@ export default {
     'primary-text-color': '#09090b',
     'second-text-color': '#27272a',
     'comment-text-color': '#52525b',
-    'lowest-text-color': '#71717a',
+    'lowest-text-color': '#6b6b74',
 
     'img-brightness': '0',
     'nav-bar-blur': '20px',
@@ -48,6 +48,7 @@ export default {
     'accent-text': '#09090b',
     'surface-2': '#f4f4f5',
     'surface-3': '#e4e4e7',
+    'hover-fill': '#18181b0a',
     'stroke': '#09090b12',
     'stroke-strong': '#09090b24',
     'focus-ring': '#18181b26',
@@ -55,8 +56,6 @@ export default {
     'float-shadow': '0 16px 36px #09090b17, 0 2px 6px #09090b0a',
     'flow-fill': '#18181b0a',
     'flow-fill-high': '#18181b14',
-    'flow-edge': '#18181b1f',
-    'flow-edge-high': '#18181b3d',
     // Kept for components that still read legacy glass token names.
     'glass-stroke': '#09090b12',
     'glass-highlight': 'transparent',
