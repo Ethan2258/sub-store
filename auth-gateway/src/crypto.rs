@@ -3,9 +3,8 @@
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
-use hmac::{Hmac, Mac};
-use rand::rngs::OsRng;
-use rand::RngCore;
+use hmac::{Hmac, KeyInit, Mac};
+use rand::RngExt;
 use scrypt::{scrypt, Params};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
@@ -19,8 +18,7 @@ pub const SCRYPT_P: u32 = 1;
 pub const MAX_PASSWORD_BYTES: usize = 1024;
 
 pub fn derive_scrypt(password: &[u8], salt: &[u8], key_len: usize) -> Result<Vec<u8>, String> {
-    let params =
-        Params::new(SCRYPT_LOG_N, SCRYPT_R, SCRYPT_P, key_len).map_err(|e| e.to_string())?;
+    let params = Params::new(SCRYPT_LOG_N, SCRYPT_R, SCRYPT_P).map_err(|e| e.to_string())?;
     let mut output = vec![0u8; key_len];
     scrypt(password, salt, &params, &mut output).map_err(|e| e.to_string())?;
     Ok(output)
@@ -40,7 +38,7 @@ pub fn verify_password(password: &str, salt: &[u8], expected_hash: &[u8]) -> boo
 
 pub fn random_b64url(len: usize) -> String {
     let mut bytes = vec![0u8; len];
-    OsRng.fill_bytes(&mut bytes);
+    rand::rng().fill(&mut bytes[..]);
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
@@ -77,8 +75,9 @@ pub fn generate_env_credentials(password: &str) -> Result<(String, String, Strin
     }
     let mut salt = [0u8; 16];
     let mut secret = [0u8; 32];
-    OsRng.fill_bytes(&mut salt);
-    OsRng.fill_bytes(&mut secret);
+    let mut rng = rand::rng();
+    rng.fill(&mut salt);
+    rng.fill(&mut secret);
     let hash = derive_scrypt(password.as_bytes(), &salt, 32)?;
     Ok((
         URL_SAFE_NO_PAD.encode(salt),

@@ -8,7 +8,7 @@ use base64::Engine as _;
 use ciborium::Value;
 use ed25519_dalek::Verifier as _;
 use rsa::pkcs1v15;
-use rsa::BigUint;
+use rsa::BoxedUint;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
@@ -159,7 +159,7 @@ impl CosePublicKey {
                 let sig = p256::ecdsa::Signature::from_der(signature)
                     .map_err(|_| "Invalid ECDSA DER signature".to_string())?;
                 // WebAuthn 硬件认证器可能签出 high-S ECDSA 签名，需归一化后验签。
-                let normalized = sig.normalize_s().unwrap_or(sig);
+                let normalized = sig.normalize_s();
                 vk.verify(message, &normalized)
                     .map_err(|_| "ECDSA verification failed".to_string())
             }
@@ -350,11 +350,15 @@ pub fn parse_cose_public_key(cose_bytes_raw: &[u8]) -> Result<CosePublicKey, Str
             let y = find_cose_field(&entries, -3)
                 .and_then(cose_bytes)
                 .ok_or_else(|| "Missing EC2 y".to_string())?;
-            if x.len() != 32 || y.len() != 32 {
-                return Err("Invalid P-256 coordinate length".to_string());
-            }
-            let point = p256::EncodedPoint::from_affine_coordinates(x.into(), y.into(), false);
-            let vk = p256::ecdsa::VerifyingKey::from_encoded_point(&point)
+            let x_arr: [u8; 32] = x
+                .try_into()
+                .map_err(|_| "Invalid P-256 coordinate length".to_string())?;
+            let y_arr: [u8; 32] = y
+                .try_into()
+                .map_err(|_| "Invalid P-256 coordinate length".to_string())?;
+            let point =
+                p256::Sec1Point::from_affine_coordinates(&x_arr.into(), &y_arr.into(), false);
+            let vk = p256::ecdsa::VerifyingKey::from_sec1_point(&point)
                 .map_err(|_| "Invalid P-256 public key".to_string())?;
             Ok(CosePublicKey::Es256(vk))
         }
@@ -386,10 +390,10 @@ pub fn parse_cose_public_key(cose_bytes_raw: &[u8]) -> Result<CosePublicKey, Str
                 .and_then(cose_bytes)
                 .filter(|b| !b.is_empty())
                 .ok_or_else(|| "Missing RSA exponent".to_string())?;
-            let n = BigUint::from_bytes_be(n_bytes);
-            let e = BigUint::from_bytes_be(e_bytes);
+            let n = BoxedUint::from_be_slice_vartime(n_bytes);
+            let e = BoxedUint::from_be_slice_vartime(e_bytes);
             let pub_key =
-                rsa::RsaPublicKey::new(n, e).map_err(|_| "Invalid RSA public key".to_string())?;
+                rsa::PublicKey::new(n, e).map_err(|_| "Invalid RSA public key".to_string())?;
             Ok(CosePublicKey::Rs256(Box::new(pkcs1v15::VerifyingKey::<
                 Sha256,
             >::new(pub_key))))
@@ -525,7 +529,6 @@ pub fn verify_authentication(
 mod tests {
     use super::*;
     use p256::ecdsa::signature::Signer as _;
-    use rand::rngs::OsRng;
     use rsa::signature::SignatureEncoding;
 
     fn cbor_bytes(val: &Value) -> Vec<u8> {
@@ -577,8 +580,8 @@ mod tests {
     fn es256_registration_and_high_s_authentication() {
         let rp_id = "sub.example.com";
         let origin = "https://sub.example.com";
-        let signing_key = p256::ecdsa::SigningKey::random(&mut OsRng);
-        let point = signing_key.verifying_key().to_encoded_point(false);
+        let signing_key = p256::ecdsa::SigningKey::from_bytes((&[7u8; 32]).into()).unwrap();
+        let point = signing_key.verifying_key().to_sec1_point(false);
         let cose_key = cbor_bytes(&Value::Map(vec![
             (Value::Integer(1.into()), Value::Integer(2.into())),
             (Value::Integer(3.into()), Value::Integer((-7).into())),
@@ -619,14 +622,15 @@ mod tests {
         signed_data.extend_from_slice(Sha256::digest(&auth_client_raw).as_slice());
 
         let raw_sig: p256::ecdsa::Signature = signing_key.sign(&signed_data);
-        let high_sig = if raw_sig.normalize_s().is_some() {
+        let high_sig = if raw_sig.normalize_s() != raw_sig {
             raw_sig
         } else {
             let (r, s) = raw_sig.split_scalars();
             p256::ecdsa::Signature::from_scalars(*r, -*s).unwrap()
         };
-        assert!(
-            high_sig.normalize_s().is_some(),
+        assert_ne!(
+            high_sig.normalize_s(),
+            high_sig,
             "expected high-S signature"
         );
 
@@ -730,18 +734,18 @@ mod tests {
 
         let rp_id = "sub.example.com";
         let origin = "https://sub.example.com";
-        let priv_key = rsa::RsaPrivateKey::new(&mut OsRng, 1024).unwrap();
+        let priv_key = rsa::PrivateKey::new(&mut rand::rngs::SysRng, 2048).unwrap();
         let signing_key = pkcs1v15::SigningKey::<Sha256>::new(priv_key.clone());
         let cose_key = cbor_bytes(&Value::Map(vec![
             (Value::Integer(1.into()), Value::Integer(3.into())),
             (Value::Integer(3.into()), Value::Integer((-257).into())),
             (
                 Value::Integer((-1).into()),
-                Value::Bytes(priv_key.n().to_bytes_be()),
+                Value::Bytes(priv_key.n_bytes().into_vec()),
             ),
             (
                 Value::Integer((-2).into()),
-                Value::Bytes(priv_key.e().to_bytes_be()),
+                Value::Bytes(priv_key.e_bytes().into_vec()),
             ),
         ]));
 
