@@ -7,9 +7,14 @@ name: sync upstream
 # day and starts a release when anything new came in. Files this repository
 # owns keep our version. When the merge still conflicts or fails validation,
 # upstream master is pushed to the upstream-sync branch and a pull request is
-# opened from it; the run fails so the owner gets notified. (This repository
-# is no longer a GitHub fork, so a pull request cannot come straight from the
+# opened from it, or an issue when that push is refused. (This repository is
+# no longer a GitHub fork, so a pull request cannot come straight from the
 # upstream repository.)
+#
+# Each upstream commit is reported once: the pull request or issue is the
+# notification, so the run itself stays green and later runs keep quiet until
+# upstream moves again. The issue is closed once upstream is merged. A red run
+# means the workflow itself broke.
 on:
   workflow_dispatch:
   schedule:
@@ -169,28 +174,40 @@ jobs:
           git merge FETCH_HEAD
           \`\`\`
 
-          解决冲突后推送到 master，然后关闭这个 Issue。想让这种情况自动处理，可以添加带 workflow 权限的 SYNC_TOKEN 密钥。
+          解决冲突后推送到 master，下次同步会自动关闭这个 Issue。想让这种情况自动处理，可以添加带 workflow 权限的 SYNC_TOKEN 密钥。
 
           运行记录：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
           EOT
           )"
             issue="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search 'in:title 同步上游需要手动处理' --json number --jq '.[0].number // empty')"
-            if [[ -n "$issue" ]]; then
-              gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+            if [[ -z "$issue" ]]; then
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "同步上游需要手动处理" \
+                --assignee "$GITHUB_REPOSITORY_OWNER" --body "$body"
+            elif gh issue view "$issue" --repo "$GITHUB_REPOSITORY" --json body,comments \
+              --jq '.body, .comments[].body' | grep -qF "$upstream_sha"; then
+              echo "上游 ${upstream_sha} 已在 Issue #${issue} 里通知过。"
             else
-              gh issue create --repo "$GITHUB_REPOSITORY" --title "同步上游需要手动处理" --body "$body"
+              gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
             fi
-            echo "需要手动合并上游，见 Issue。" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
+            echo "需要手动合并上游 ${upstream_sha}，见 Issue。" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
+          # Pushing the branch already updated a pull request that is open.
           existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base master --head upstream-sync --json number --jq '.[0].number // empty')"
           if [[ -z "$existing" ]]; then
             gh pr create --repo "$GITHUB_REPOSITORY" --base master --head upstream-sync \
-              --title "同步上游更新" \
+              --title "同步上游更新" --assignee "$GITHUB_REPOSITORY_OWNER" \
               --body "自动同步未能直接合并上游 ${UPSTREAM_REPOSITORY} 的 master（${RESULT}，${upstream_sha}），请在此处理后合并。"
           fi
           echo "需要手动处理上游同步，见 Pull Request。" >> "$GITHUB_STEP_SUMMARY"
-          exit 1
+
+      - name: Close the sync issue once upstream is merged
+        if: steps.merge.outputs.result == 'merged' || steps.merge.outputs.result == 'up-to-date'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue list --repo "$GITHUB_REPOSITORY" --state open --search 'in:title 同步上游需要手动处理' --json number --jq '.[].number' \
+            | while read -r issue; do gh issue close "$issue" --repo "$GITHUB_REPOSITORY"; done
 
       # GitHub disables scheduled workflows after 60 days without repository
       # activity, and upstream can stay quiet for months. Re-enabling this
