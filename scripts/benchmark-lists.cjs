@@ -5,7 +5,8 @@ const path = require('node:path');
 const { chromium, devices } = require('playwright');
 
 const origin = 'http://localhost:3103';
-const count = 200;
+const scrollTest = process.argv.includes('--scroll');
+const count = scrollTest ? 300 : 200;
 const subs = Array.from({ length: count }, (_, index) => ({
   name: `demo-${index}`,
   displayName: `订阅 ${String(index + 1).padStart(4, '0')}`,
@@ -30,6 +31,41 @@ const usage = {
   expires: 2111364000,
   remainingDays: 20,
 };
+
+// Visit each row, reverse direction, and compare the retained controls and
+// live JS heap. Collect garbage only after scrolling, outside the timed run.
+async function measureScroll(page) {
+  const session = await page.context().newCDPSession(page);
+  await session.send('Performance.enable');
+  const result = {};
+  for (const [direction, step] of [['bottom', 170], ['top', -170]]) {
+    await page.evaluate(async step => {
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      const end = step > 0 ? document.documentElement.scrollHeight - innerHeight : 0;
+      for (let i = 0; i < 500 && Math.abs(scrollY - end) > 1; i++) {
+        window.scrollBy({ top: step, behavior: 'instant' });
+        await frame();
+      }
+      await frame();
+      await frame();
+    }, step);
+    const rows = page.locator('.draggable-item');
+    assert.equal(await rows.count(), count);
+    const row = step > 0 ? rows.last() : rows.first();
+    await row.locator('.sub-item-name').waitFor({ timeout: 5000 });
+    assert.equal(await row.locator('.sub-item-name').textContent(), subs.at(step > 0 ? -1 : 0).displayName);
+    assert.ok(await row.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.bottom >= 0 && rect.top < innerHeight;
+    }));
+    await session.send('HeapProfiler.collectGarbage');
+    const { metrics } = await session.send('Performance.getMetrics');
+    result[direction + 'Cards'] = await page.locator('.sub-item-wrapper').count();
+    result[direction + 'HeapBytes'] = metrics.find(m => m.name === 'JSHeapUsedSize').value;
+  }
+  await session.detach();
+  return result;
+}
 
 async function measure(browser, dir) {
   const page = await browser.newPage({
@@ -60,7 +96,7 @@ async function measure(browser, dir) {
     const stats = window.listStats = { firstCardMs: 0, longTasks: 0, cacheWrites: 0 };
     const write = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === 'subFlowCache:v1') stats.cacheWrites++;
+      if (key === 'subFlowCache:v1' || key === 'subFlowCache:v2') stats.cacheWrites++;
       return write.call(this, key, value);
     };
     new PerformanceObserver(list => {
@@ -105,6 +141,7 @@ async function measure(browser, dir) {
   });
   assert.equal(result.hits, 1);
   assert.equal(result.restored, count);
+  if (scrollTest) Object.assign(result, await measureScroll(page));
   const last = page.locator('.draggable-item').last();
   await last.scrollIntoViewIfNeeded();
   await last.locator('.sub-item-name').waitFor();
@@ -115,7 +152,7 @@ async function measure(browser, dir) {
 }
 
 async function run() {
-  const builds = process.argv.slice(2);
+  const builds = process.argv.slice(2).filter(arg => arg !== '--scroll');
   if (!builds.length) builds.push('dist');
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   try {

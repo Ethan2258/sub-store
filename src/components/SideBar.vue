@@ -75,7 +75,6 @@ import { SIDEBAR_EXPANDED_BREAKPOINT } from "@/store/system";
 import { storeToRefs } from 'pinia';
 import { ref, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { useWindowSize } from '@vueuse/core';
 
 const route = useRoute();
 const router = useRouter();
@@ -101,15 +100,10 @@ watch(
   { immediate: true }
 );
 
-const { width: windowWidth } = useWindowSize();
-
-const isExpanded = computed(() => {
-  return windowWidth.value >= SIDEBAR_EXPANDED_BREAKPOINT;
-});
-
 const globalStore = useGlobalStore();
 const settingsStore = useSettingsStore();
 const systemStore = useSystemStore();
+const isExpanded = computed(() => systemStore.screenWidth >= SIDEBAR_EXPANDED_BREAKPOINT);
 
 const { appearanceSetting, hasFetchedSettings, hasCachedAppearanceNavigationSetting } = storeToRefs(settingsStore);
 const { env } = storeToRefs(globalStore);

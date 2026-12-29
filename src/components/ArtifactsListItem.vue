@@ -135,7 +135,7 @@
       </div>
     </div>
 
-    <template v-if="appearanceSetting.isLeftRight" #left>
+    <template v-if="actionsReady && appearanceSetting.isLeftRight" #left>
       <div class="sub-item-swipe-btn-wrapper">
         <nut-button
           shape="square"
@@ -168,7 +168,7 @@
       </div>
     </template>
 
-    <template v-else #right>
+    <template v-else-if="actionsReady" #right>
       <div class="sub-item-swipe-btn-wrapper">
         <nut-button
           shape="square"
@@ -289,7 +289,7 @@ const itemPadding = computed(() => {
 const isInit = ref(false);
 const isSyncOpen = ref(false);
 const isSwitcherLoading = ref(false);
-const { swipe, moreAction, swipeEvents, toggleSwipe, closeSwipe, handleContentClick } =
+const { swipe, moreAction, actionsReady, swipeEvents, toggleSwipe, closeSwipe, handleContentClick } =
   useListSwipe(() => openPreviewSource());
 
 const sourceSub = computed(() => {

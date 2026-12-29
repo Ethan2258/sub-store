@@ -6,7 +6,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createServer } from 'vite';
 
 const storage = new Map();
-const cacheKey = 'subFlowCache:v1';
+const cacheKey = 'subFlowCache:v2';
 let writes = 0;
 Object.defineProperty(globalThis, 'localStorage', {
   configurable: true,
@@ -46,13 +46,16 @@ after(() => server.close());
 const { getFlowsUrlList } = await server.ssrLoadModule('/src/utils/getFlowsUrlList.ts');
 const { useSubsStore } = await server.ssrLoadModule('/src/store/subs.ts');
 const { useGlobalStore } = await server.ssrLoadModule('/src/store/global.ts');
+const { useSettingsStore } = await server.ssrLoadModule('/src/store/settings.ts');
 const { initStores } = await server.ssrLoadModule('/src/utils/initApp.ts');
 const { default: api } = await server.ssrLoadModule('/src/api/index.ts');
 const { installFlowCache } = await server.ssrLoadModule('/src/utils/flowCache.ts');
 
+const { loadInitialLocaleMessages } = await server.ssrLoadModule('/src/locales/index.ts');
+await loadInitialLocaleMessages();
 setActivePinia(createPinia());
 const store = useSubsStore();
-installFlowCache(store);
+installFlowCache(store, useGlobalStore().ishostApi);
 const sub = name => ({ name, source: 'remote', url: 'https://example.invalid/' + name });
 const success = data => ({ data: { status: 'success', data } });
 const usage = download => ({ usage: { upload: 1, download }, total: 100 });
@@ -108,7 +111,14 @@ test('cache batches writes, keeps only usage figures and refreshes non-expired e
   assert.doesNotMatch(storage.get(cacheKey), /private|example\.invalid/);
   const cache = JSON.parse(storage.get(cacheKey));
   assert.equal(Object.keys(cache).length, 100);
-  cache['1'].at -= 8 * 86400000;
+  // An old subscription name could match a new prefixed key exactly.
+  storage.set('subFlowCache:v1', storage.get(cacheKey));
+  storage.delete(cacheKey);
+  store.flows = {};
+  store.subs = [sub('0')];
+  assert.equal(store.flows[sub('0').url], undefined);
+
+  cache[Object.keys(cache).find(key => key.endsWith(':1'))].at -= 8 * 86400000;
   storage.set(cacheKey, JSON.stringify(cache));
 
   store.flows = {};
@@ -249,4 +259,76 @@ test('failed subscriptions leave other list results available without querying s
   assert.equal(await store.fetchSubsData(), false);
   api.defaults.adapter = async () => success([]);
   assert.equal(await store.fetchSubsData(), true);
+});
+
+test('switching backends isolates matching names and URLs, including pending cache writes', async () => {
+  const global = useGlobalStore();
+  const original = global.ishostApi;
+  const other = 'https://example.invalid/another-path';
+  const calls = [];
+  const sameUrl = sub('shared');
+  const sameName = sub('different-url');
+  api.defaults.adapter = async ({ baseURL, url }) => {
+    if (url === '/api/utils/env') return success({ backend: 'test' });
+    if (url === '/api/settings') {
+      if (baseURL === other) return { data: { status: 'failed' } };
+      return success({ githubUser: 'first-profile', appearanceSetting: { isSimpleMode: true } });
+    }
+    if (url === '/api/subs') return success([sameUrl, {
+      ...sameName, url: baseURL === other ? 'https://example.invalid/new' : sameName.url,
+    }]);
+    if (url.startsWith('/api/sub/flow/')) {
+      calls.push(baseURL);
+      return success(usage(baseURL === other ? 60 : 10));
+    }
+    return success([]);
+  };
+  try {
+    await initStores(false, true, false);
+    assert.equal(useSettingsStore().githubUser, 'first-profile');
+    assert.equal(store.flows[sameUrl.url].data.usage.download, 10);
+    window.location.pathname = '/settings/api';
+    await global.setHostAPI(other);
+    assert.equal(useSettingsStore().githubUser, '');
+    assert.equal(store.flows[sameUrl.url], undefined);
+    assert.equal(store.flows[store.subs[1].url], undefined);
+    window.location.pathname = '/subs';
+    await store.fetchFlows(undefined, { missingOnly: true });
+    assert.deepEqual(calls, [original, original, other, other]);
+    assert.equal(store.flows[sameUrl.url].data.usage.download, 60);
+    pageHide();
+    assert.doesNotMatch(storage.get(cacheKey), /example|another-path/);
+    window.location.pathname = '/settings/api';
+    await global.setHostAPI(original);
+    assert.equal(store.flows[sameUrl.url].data.usage.download, 10);
+    assert.equal(store.flows[sameUrl.url].cached, true);
+  } finally {
+    window.location.pathname = '/subs';
+    await global.setHostAPI(original, { skipInit: true });
+  }
+});
+
+test('a timed-out flow finishes loading, retains good values and can be retried', async () => {
+  const [missing, known] = ['missing', 'known'].map(sub);
+  store.subs = [missing, known];
+  store.flows[known.url] = success(usage(15)).data;
+  api.defaults.adapter = async config => {
+    throw Object.assign(new Error('timeout'), { code: 'ECONNABORTED', config });
+  };
+  await store.fetchFlows();
+  // App.vue uses key presence to tell whether the list has finished loading.
+  assert.ok(missing.url in store.flows);
+  assert.equal(store.flows[known.url].data.usage.download, 15);
+
+  api.defaults.adapter = async () => ({ status: 502, data: '<html>Bad gateway</html>' });
+  await store.fetchFlows();
+  assert.equal(store.flows[known.url].data.usage.download, 15);
+  const retries = [];
+  api.defaults.adapter = async ({ url }) => {
+    retries.push(url);
+    return success(usage(50));
+  };
+  await store.fetchFlows(undefined, { missingOnly: true });
+  assert.deepEqual(retries, ['/api/sub/flow/missing']);
+  assert.equal(store.flows[missing.url].data.usage.download, 50);
 });

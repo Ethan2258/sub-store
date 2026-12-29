@@ -231,7 +231,7 @@
       </div>
     </div>
     <!-- 加入判断 开启拖动不显示 -->
-    <template v-if="appearanceSetting.isLeftRight" #left>
+    <template v-if="actionsReady && appearanceSetting.isLeftRight" #left>
       <!-- Copy -->
       <div class="sub-item-swipe-btn-wrapper">
         <nut-button
@@ -272,7 +272,7 @@
       </div>
     </template>
 
-    <template v-else #right>
+    <template v-else-if="actionsReady" #right>
       <div class="sub-item-swipe-btn-wrapper">
         <nut-button
           shape="square"
@@ -362,7 +362,7 @@ let scrollTop = 0;
 const compareTableIsVisible = ref(false);
 usePopupRoute(compareTableIsVisible);
 
-const { swipe, moreAction, swipeEvents, toggleSwipe, closeSwipe, handleContentClick } =
+const { swipe, moreAction, actionsReady, swipeEvents, toggleSwipe, closeSwipe, handleContentClick } =
   useListSwipe(() => openPreviewPanel());
 const compareData = ref();
 const router = useRouter();

@@ -1,4 +1,4 @@
-import { onBeforeUnmount, shallowRef } from "vue";
+import { nextTick, onBeforeUnmount, shallowRef } from "vue";
 
 interface Swipe {
   $el: HTMLElement;
@@ -17,6 +17,7 @@ const trackTouch = (event: TouchEvent) => {
 export function useListSwipe(preview: () => void) {
   const swipe = shallowRef<Swipe>();
   const moreAction = shallowRef<HTMLElement>();
+  const actionsReady = shallowRef(false);
   let open = false;
   let ignoreClickUntil = 0;
 
@@ -29,6 +30,7 @@ export function useListSwipe(preview: () => void) {
 
   const setSwipeOpen = (value: boolean) => {
     open = value;
+    swipe.value?.$el.toggleAttribute("data-swipe-open", value);
     // Ignore the synthetic click some touch browsers send after a swipe.
     ignoreClickUntil = performance.now() + 200;
     if (moreAction.value) moreAction.value.style.transform = value ? "rotate(180deg)" : "";
@@ -40,14 +42,21 @@ export function useListSwipe(preview: () => void) {
     // Only consume horizontal drags. Otherwise Chromium can interpret a
     // fast swipe as a fling and swallow the next tap to dismiss the menu.
     touchMovePreventDefault: true,
-    onTouchstartPassive: trackTouch,
+    // NutUI reads the action width on the first horizontal move. Mount
+    // the buttons on contact so untouched rows need no hidden controls.
+    onTouchstartPassive: (event: TouchEvent) => {
+      actionsReady.value = true;
+      trackTouch(event);
+    },
     onTouchendPassive: trackTouch,
     onTouchcancelPassive: trackTouch,
     onOpen: () => setSwipeOpen(true),
     onClose: () => setSwipeOpen(false),
   };
 
-  const toggleSwipe = (actionsOnLeft: boolean) => {
+  const toggleSwipe = async (actionsOnLeft: boolean) => {
+    actionsReady.value = true;
+    await nextTick();
     if (open) closeSwipe();
     else swipe.value?.open(actionsOnLeft ? "right" : "left");
   };
@@ -59,5 +68,5 @@ export function useListSwipe(preview: () => void) {
     else preview();
   };
 
-  return { swipe, moreAction, swipeEvents, toggleSwipe, closeSwipe, handleContentClick };
+  return { swipe, moreAction, actionsReady, swipeEvents, toggleSwipe, closeSwipe, handleContentClick };
 }

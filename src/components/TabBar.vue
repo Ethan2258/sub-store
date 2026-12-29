@@ -7,23 +7,23 @@
       class="tabbar"
       size="22px"
     >
-      <TabBarCapsule :active-index="activeTab" />
+      <TabBarCapsule :active-index="visibleTabs.indexOf(activeTab)" :tab-count="visibleTabs.length" />
       <nut-tabbar-item class="tabbar-item" to="/subs" icon="link" />
       <nut-tabbar-item
-        v-show="!shouldHideFilesTab"
+        v-show="visibleTabs.includes(1)"
         class="tabbar-item"
         to="/files"
         icon="category"
       />
 
       <nut-tabbar-item
-        v-show="!shouldHideSyncTab"
+        v-show="visibleTabs.includes(2)"
         class="tabbar-item"
         to="/sync"
         icon="refresh2"
       />
       <nut-tabbar-item
-        v-show="shouldShowShareTab"
+        v-show="visibleTabs.includes(3)"
         class="tabbar-item"
         to="/shares"
       >
@@ -92,9 +92,14 @@
 
     return !!appearanceSetting.value.istabBar3;
   });
-  const shouldShowShareTab = computed(() => {
-    return !!env.value?.feature?.share && !shouldHideShareTab.value;
-  });
+  // NutUI counts hidden tabs, while flex layout only allocates visible slots.
+  const visibleTabs = computed(() => [
+    true,
+    !shouldHideFilesTab.value,
+    !shouldHideSyncTab.value,
+    !!env.value?.feature?.share && !shouldHideShareTab.value,
+    true,
+  ].flatMap((visible, index) => visible ? [index] : []));
 
   const {
     bottomSafeArea,
@@ -131,7 +136,8 @@
     }
 
     .tabbar {
-      padding-top: 8px;
+      --tab-padding-top: 8px;
+      padding-top: var(--tab-padding-top);
       padding-bottom: v-bind('style.paddingBottom');
       box-shadow: none;
       backdrop-filter: blur(var(--tab-bar-blur));

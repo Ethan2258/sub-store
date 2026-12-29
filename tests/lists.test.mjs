@@ -40,7 +40,7 @@ test('filtering and sorting use the full source even when most cards are off scr
   assert.ok(visible.value.every(({ id }, index) => id === (index % 5 ? index : 495 - index)));
 });
 
-test('swipe menus respond to rapid toggles and remove the outside listener on unmount', t => {
+test('swipe menus respond to rapid toggles and remove the outside listener on unmount', async t => {
   const listeners = new Set();
   globalThis.document = {
     addEventListener: (name, handler) => listeners.add(handler),
@@ -63,11 +63,16 @@ test('swipe menus respond to rapid toggles and remove the outside listener on un
     },
   });
   app.mount({});
-  const { swipe, toggleSwipe, swipeEvents, handleContentClick } = controls;
+  const { swipe, actionsReady, toggleSwipe, swipeEvents, handleContentClick } = controls;
+  assert.equal(actionsReady.value, false);
+  let expanded = false;
   const directions = [];
   const inside = {};
   swipe.value = {
-    $el: { contains: el => el === inside },
+    $el: {
+      contains: el => el === inside,
+      toggleAttribute: (name, value) => { expanded = value; },
+    },
     open(direction) {
       directions.push(direction);
       swipeEvents.onOpen();
@@ -76,18 +81,20 @@ test('swipe menus respond to rapid toggles and remove the outside listener on un
   };
   handleContentClick({ stopPropagation() {} });
   assert.equal(previews, 1);
-  toggleSwipe(false);
-  toggleSwipe(false);
+  await Promise.all([toggleSwipe(false), toggleSwipe(false)]);
+  assert.equal(actionsReady.value, true);
+  assert.equal(expanded, false);
   assert.equal(listeners.size, 0);
   handleContentClick({ stopPropagation() {} });
   assert.equal(previews, 1);
-  toggleSwipe(true);
+  await toggleSwipe(true);
+  assert.equal(expanded, true);
   assert.deepEqual(directions, ['left', 'right']);
   listeners.forEach(fn => fn({ target: inside }));
   assert.equal(listeners.size, 1);
   listeners.forEach(fn => fn({ target: {} }));
   assert.equal(listeners.size, 0);
-  toggleSwipe(true);
+  await toggleSwipe(true);
   app.unmount();
   assert.equal(listeners.size, 0);
 });

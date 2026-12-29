@@ -318,7 +318,7 @@ export const useSubsStore = defineStore('subsStore', {
       for (const item of getFlowsUrlList(sub || this.subs)) {
         const [url, name, noFlow] = item;
         const previous = latestFlowRequests.get(url);
-        if (missingOnly && (previous || (url in this.flows && !(this.flows[url] as any).cached))) continue;
+        if (missingOnly && (previous || (this.flows[url] && !(this.flows[url] as any).cached))) continue;
         previous?.controller?.abort();
         if (noFlow) {
           latestFlowRequests.delete(url);
@@ -349,14 +349,20 @@ export const useSubsStore = defineStore('subsStore', {
               { priority, signal },
             );
             if (signal.aborted || latestFlowRequests.get(url) !== request) continue;
-            if (res?.data) {
-              this.flows[url] = { ...res.data, hideExpire, showRemaining };
-              cacheFlow(name, res.data);
+            const data = res?.data;
+            if (data?.status === 'success' || (data?.status === 'failed' && data.error)) {
+              this.flows[url] = { ...data, hideExpire, showRemaining };
+              cacheFlow(name, data);
             }
           } catch (error) {
             if (!signal.aborted && !isAbortError(error)) console.error('Error fetching flow', error);
           } finally {
-            if (latestFlowRequests.get(url) === request) latestFlowRequests.delete(url);
+            if (latestFlowRequests.get(url) === request) {
+              latestFlowRequests.delete(url);
+              // Network failures can resolve without a response. A present
+              // but empty key ends the loading state and allows a later retry.
+              if (!signal.aborted && !(url in this.flows)) this.flows[url] = null;
+            }
           }
         }
       };

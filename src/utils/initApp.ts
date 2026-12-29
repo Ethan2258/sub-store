@@ -10,6 +10,7 @@ import { installFlowCache } from "@/utils/flowCache";
 import { attachRequestScope, runInRequestScope } from "@/utils/requestScope";
 
 let activeInitialization: AbortController | undefined;
+let activeBackend: string | undefined;
 
 export const initStores = async (
   needNotify: boolean,
@@ -28,7 +29,16 @@ export const initStores = async (
   const artifactsStore = useArtifactsStore();
   const settingsStore = useSettingsStore();
   attachRequestScope(service);
-  installFlowCache(subsStore);
+  if (activeBackend !== undefined && activeBackend !== globalStore.ishostApi) {
+    // Don't retain a previous backend's lists or settings if a request
+    // fails. Identical URLs must also be fetched again by missingOnly.
+    subsStore.cancelFetchFlows();
+    subsStore.$reset();
+    artifactsStore.$reset();
+    settingsStore.$reset();
+  }
+  activeBackend = globalStore.ishostApi;
+  installFlowCache(subsStore, activeBackend);
 
   const { t } = i18n.global;
   let isSucceed = true;

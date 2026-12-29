@@ -8,7 +8,7 @@ import { watch } from 'vue';
 import type { useSubsStore } from '@/store/subs';
 import { getFlowsUrlList } from '@/utils/getFlowsUrlList';
 
-const STORAGE_KEY = 'subFlowCache:v1';
+const STORAGE_KEY = 'subFlowCache:v2';
 const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 type CachedFlow = { at: number; data: Pick<Flow, 'status' | 'data'> };
 
@@ -48,6 +48,15 @@ const readCache = () => {
   return cache;
 };
 
+// A small, synchronous FNV-1a cache namespace keeps backend paths out of
+// storage. Include it when queuing changes, since the user may switch
+// backends before the next flush.
+const backendPrefix = (host: string) => {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < host.length; i++) hash = Math.imul(hash ^ host.charCodeAt(i), 0x01000193);
+  return (hash >>> 0).toString(16) + ':';
+};
+let prefix = '';
 const pending = new Map<string, CachedFlow | null>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -75,23 +84,32 @@ const flush = () => {
 // Record only the changed subscription. One timer per burst avoids a deep
 // traversal and a synchronous localStorage round trip for every response.
 export const cacheFlow = (name: string, flow?: MyAxiosRes) => {
-  pending.set(name, snapshot(flow, Date.now()));
+  pending.set(prefix + name, snapshot(flow, Date.now()));
   timer ??= setTimeout(flush, 300);
 };
 
 let installed = false;
-export const installFlowCache = (store: ReturnType<typeof useSubsStore>) => {
+export const installFlowCache = (store: ReturnType<typeof useSubsStore>, backend: string) => {
+  prefix = backendPrefix(backend);
   if (installed) return;
   installed = true;
+  try {
+    // Old entries have no backend identity and cannot be migrated safely.
+    localStorage.removeItem('subFlowCache:v1');
+  } catch {
+    // Private browsing may disable storage.
+  }
   window.addEventListener('pagehide', flush);
 
   // Entries are marked cached, so fetchFlows still counts them as missing.
   watch(
     () => store.subs,
     (subs) => {
+      if (!subs.length) return;
       const cache = readCache();
       getFlowsUrlList(subs).forEach(([url, name, noFlow, hideExpire, showRemaining]) => {
-        const entry = pending.has(name) ? pending.get(name) : cache[name];
+        const key = prefix + name;
+        const entry = pending.has(key) ? pending.get(key) : cache[key];
         if (noFlow || url in store.flows || !entry) return;
         (store.flows as Record<string, any>)[url] = { ...entry.data, hideExpire, showRemaining, cached: true };
       });
