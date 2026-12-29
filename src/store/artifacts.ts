@@ -1,6 +1,7 @@
 import { useArtifactsApi } from '@/api/artifacts';
 import i18n from '@/locales';
 import { useAppNotifyStore } from '@/store/appNotify';
+import { normalizeItemTags } from '@/utils/shareTags';
 import { runFrontendRequestTask } from '@/utils/requestConcurrency';
 import { defineStore } from 'pinia';
 
@@ -21,9 +22,9 @@ export const useArtifactsStore = defineStore('artifactsStore', {
         'artifacts.getArtifacts',
         { signal },
       );
-      if (!signal?.aborted && data.status === 'success') {
-        this.artifacts = data.data;
-      }
+      if (signal?.aborted || data?.status !== 'success' || !Array.isArray(data.data)) return false;
+      this.artifacts = data.data.map(normalizeItemTags);
+      return true;
     },
     async createArtifact(data: Artifact) {
       const { showNotify } = useAppNotifyStore();

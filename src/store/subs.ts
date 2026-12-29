@@ -6,7 +6,7 @@ import { useAppNotifyStore } from '@/store/appNotify';
 import { getFlowsUrlList } from '@/utils/getFlowsUrlList';
 import { isAbortError, runFrontendRequestTask } from '@/utils/requestConcurrency';
 import { isShareExpirationMode, isShareExpirationUnit } from '@/utils/share';
-import { normalizeTagArray } from '@/utils/shareTags';
+import { normalizeItemTags, normalizeTagArray } from '@/utils/shareTags';
 import { defineStore } from 'pinia';
 
 const { t } = i18n.global;
@@ -312,44 +312,40 @@ export const useSubsStore = defineStore('subsStore', {
     async fetchSubsData(options: { signal?: AbortSignal } = {}) {
       const { signal } = options;
       const requestOptions = { signal };
+      // The list in a response, or null when it failed or a newer load took over.
+      const listFrom = (res: any): any[] | null =>
+        !signal?.aborted && res?.data?.status === 'success' && Array.isArray(res.data.data)
+          ? res.data.data
+          : null;
 
-      await Promise.allSettled([
+      const results = await Promise.allSettled([
         runFrontendRequestTask(async () => {
-          const res = await subsApi.getSubs(signal);
-          if (!signal?.aborted && 'data' in res.data) {
-            this.subs = res.data.data.map(i => {
-              if (!Array.isArray(i.tag)) {
-                i.tag = []
-              }
-              return i
-            });
-            this.restoreCachedFlows();
-          }
+          const list = listFrom(await subsApi.getSubs(signal));
+          if (!list) return false;
+          this.subs = list.map(normalizeItemTags);
+          this.restoreCachedFlows();
+          return true;
         }, 'subs.getSubs', requestOptions),
         runFrontendRequestTask(async () => {
-          const res = await subsApi.getCollections(signal);
-          if (!signal?.aborted && 'data' in res.data) {
-            this.collections = res.data.data.map(i => {
-              if (!Array.isArray(i.tag)) {
-                i.tag = []
-              }
-              return i
-            });
-          }
+          const list = listFrom(await subsApi.getCollections(signal));
+          if (!list) return false;
+          this.collections = list.map(normalizeItemTags);
+          return true;
         }, 'subs.getCollections', requestOptions),
         runFrontendRequestTask(async () => {
-          const res = await filesApi.getWholeFiles(signal);
-          if (!signal?.aborted && 'data' in res.data) {
-            this.files = res.data.data;
-          }
+          const list = listFrom(await filesApi.getWholeFiles(signal));
+          if (!list) return false;
+          this.files = list.map(normalizeItemTags);
+          return true;
         }, 'files.getWholeFiles', requestOptions),
         runFrontendRequestTask(async () => {
-          const res = await shareApi.getShares(undefined, undefined, signal);
-          if (!signal?.aborted && 'data' in res.data) {
-            this.shares = res.data.data.map(normalizeShare);
-          }
+          const list = listFrom(await shareApi.getShares(undefined, undefined, signal));
+          if (!list) return false;
+          this.shares = list.map(normalizeShare);
+          return true;
         }, 'share.getShares', requestOptions),
       ]);
+      return results.every((result) => result.status === 'fulfilled' && result.value);
     },
     setOneData(type: string, name: string, data: any) {
       const index = this[type].findIndex(item => item.name === name);
@@ -368,8 +364,7 @@ export const useSubsStore = defineStore('subsStore', {
           res = await filesApi.getWholeFile(name);
         }
         if (res?.data?.status === 'success') {
-          const index = this[type].findIndex(item => item.name === name);
-          this[type][index] = res.data.data;
+          this.setOneData(type, name, normalizeItemTags(res.data.data));
         } 
       } catch (error) {
         console.log('updateOneData error', error);
