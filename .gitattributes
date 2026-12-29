@@ -1,5 +1,11 @@
 * text=auto eol=lf
 
+# Upstream adds translations next to ours all the time; keep both sides.
+# scripts/check-locales.mjs and vue-tsc check the result.
+src/locales/en.ts merge=union
+src/locales/ru.ts merge=union
+src/locales/zh.ts merge=union
+
 *.png binary
 *.ico binary
 *.eot binary

@@ -4,17 +4,13 @@
 name: sync upstream
 
 # Merges sub-store-org/Sub-Store-Front-End master into this repository every
-# day and starts a release when anything new came in. Files this repository
-# owns keep our version. When the merge still conflicts or fails validation,
-# upstream master is pushed to the upstream-sync branch and a pull request is
-# opened from it, or an issue when that push is refused. (This repository is
-# no longer a GitHub fork, so a pull request cannot come straight from the
-# upstream repository.)
+# day and starts a release when anything new came in. scripts/merge-upstream.sh
+# settles what it can by itself, and nothing is pushed that does not pass the
+# same checks as a release.
 #
-# Each upstream commit is reported once: the pull request or issue is the
-# notification, so the run itself stays green and later runs keep quiet until
-# upstream moves again. The issue is closed once upstream is merged. A red run
-# means the workflow itself broke.
+# What is left for a person opens one issue. Each upstream commit is reported
+# once and the run stays green, so nothing repeats every day; the issue is
+# closed once upstream is merged. A red run means the workflow itself broke.
 on:
   workflow_dispatch:
   schedule:
@@ -22,7 +18,6 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
   issues: write
   actions: write
 
@@ -32,19 +27,6 @@ concurrency:
 
 env:
   UPSTREAM_REPOSITORY: sub-store-org/Sub-Store-Front-End
-  # Upstream edits to these are dropped in favour of this fork's version,
-  # including files this fork deleted because it does not use them.
-  FORK_OWNED_FILES: >-
-    README.md
-    NOTICE
-    .editorconfig
-    .gitattributes
-    .github/workflows/main.yml
-    .github/workflows/update-vercel-project-settings.yml
-    .github/ISSUE_TEMPLATE/功能建议.yml
-    .github/ISSUE_TEMPLATE/问题反馈.yml
-    .husky/commit-msg
-    vercel.json
 
 jobs:
   sync:
@@ -85,49 +67,34 @@ jobs:
             echo "result=up-to-date" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git merge --no-commit --no-ff upstream/master || true
-          for file in $FORK_OWNED_FILES; do
-            if git cat-file -e "HEAD:${file}" 2>/dev/null; then
-              git checkout HEAD -- "$file"
-            else
-              git rm --quiet --force --ignore-unmatch -- "$file"
-            fi
-          done
-          # This fork overrides some dependency versions (pnpm-workspace.yaml),
-          # so its lockfile differs from upstream's and every upstream
-          # dependency change would conflict. Start from upstream's lockfile
-          # and let pnpm re-apply the overrides instead.
-          unmerged="$(git diff --name-only --diff-filter=U)"
-          if ! grep -qxE 'package\.json|pnpm-workspace\.yaml' <<<"$unmerged" \
-            && ! git diff --cached --quiet HEAD -- package.json pnpm-workspace.yaml pnpm-lock.yaml; then
-            git checkout MERGE_HEAD -- pnpm-lock.yaml
-            corepack enable
-            pnpm install --lockfile-only --ignore-scripts
-            git add pnpm-lock.yaml
-          fi
-          conflicts="$(git diff --name-only --diff-filter=U)"
-          if [[ -n "$conflicts" ]]; then
-            {
-              echo "### 上游合并冲突"
-              echo
-              echo "$conflicts" | sed 's/^/- /'
-            } >> "$GITHUB_STEP_SUMMARY"
-            git merge --abort
+          report="$RUNNER_TEMP/unresolved.txt"
+          corepack enable
+          if ! bash scripts/merge-upstream.sh upstream/master > "$report"; then
+            # Nothing listed means the script failed, not the merge.
+            [[ -s "$report" ]] || exit 1
             echo "result=conflict" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if ! (
-            corepack enable &&
-            pnpm install --frozen-lockfile &&
-            cargo test --manifest-path auth-gateway/Cargo.toml --locked &&
-            cargo build --release --manifest-path auth-gateway/Cargo.toml --locked &&
-            pnpm check:gateway &&
-            bash -n scripts/deploy.sh &&
-            bash scripts/check-deploy.sh &&
-            node scripts/check-release.mjs &&
-            pnpm check:locales &&
+          validate() (
+            set -e
+            pnpm install --frozen-lockfile
+            cargo test --manifest-path auth-gateway/Cargo.toml --locked
+            cargo build --release --manifest-path auth-gateway/Cargo.toml --locked
+            pnpm check:gateway
+            bash -n scripts/deploy.sh
+            bash scripts/check-deploy.sh
+            node scripts/check-release.mjs
+            node --test tests/*.test.mjs
+            pnpm check:locales
             pnpm build
-          ); then
+          )
+          # `set -e` is off inside a condition, hence the explicit status. The
+          # second try is for a registry or network that was down for a moment.
+          set +e
+          validate; status=$?
+          if (( status )); then sleep 60; validate; status=$?; fi
+          set -e
+          if (( status )); then
             git merge --abort
             echo "result=validation-failed" >> "$GITHUB_OUTPUT"
             exit 0
@@ -137,7 +104,6 @@ jobs:
             echo "Merged upstream ${upstream_sha}." >> "$GITHUB_STEP_SUMMARY"
             echo "result=merged" >> "$GITHUB_OUTPUT"
           else
-            echo "推送被拒绝（上游修改了工作流文件时需要带 workflow 权限的 SYNC_TOKEN）。" >> "$GITHUB_STEP_SUMMARY"
             echo "result=push-rejected" >> "$GITHUB_OUTPUT"
           fi
 
@@ -154,52 +120,49 @@ jobs:
             gh workflow run main.yml --ref master --repo "$GITHUB_REPOSITORY"
           fi
 
-      - name: Open pull request from upstream
+      - name: Report what needs a person
         if: steps.merge.outputs.result == 'conflict' || steps.merge.outputs.result == 'push-rejected' || steps.merge.outputs.result == 'validation-failed'
         env:
           GH_TOKEN: ${{ github.token }}
           RESULT: ${{ steps.merge.outputs.result }}
         run: |
+          title="同步上游需要手动处理"
           upstream_sha="$(git rev-parse --short upstream/master)"
-          # The default token cannot push commits that change workflow files,
-          # so this push fails in the same cases as a push-rejected merge.
-          if ! git push --force origin "refs/remotes/upstream/master:refs/heads/upstream-sync"; then
-            body="$(cat <<EOT
-          每日同步无法合并上游 ${UPSTREAM_REPOSITORY} 的 master（${RESULT}，${upstream_sha}），而且上游修改了工作流文件，默认令牌推不了 upstream-sync 分支。
-
-          手动处理：
-
-          \`\`\`bash
-          git fetch https://github.com/${UPSTREAM_REPOSITORY}.git master
-          git merge FETCH_HEAD
-          \`\`\`
-
-          解决冲突后推送到 master，下次同步会自动关闭这个 Issue。想让这种情况自动处理，可以添加带 workflow 权限的 SYNC_TOKEN 密钥。
-
-          运行记录：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
-          EOT
-          )"
-            issue="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search 'in:title 同步上游需要手动处理' --json number --jq '.[0].number // empty')"
-            if [[ -z "$issue" ]]; then
-              gh issue create --repo "$GITHUB_REPOSITORY" --title "同步上游需要手动处理" \
-                --assignee "$GITHUB_REPOSITORY_OWNER" --body "$body"
-            elif gh issue view "$issue" --repo "$GITHUB_REPOSITORY" --json body,comments \
-              --jq '.body, .comments[].body' | grep -qF "$upstream_sha"; then
-              echo "上游 ${upstream_sha} 已在 Issue #${issue} 里通知过。"
-            else
-              gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
-            fi
-            echo "需要手动合并上游 ${upstream_sha}，见 Issue。" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+          {
+            echo "上游 ${UPSTREAM_REPOSITORY} 有新改动（${upstream_sha}），自动合并没有成功。网站不受影响，只是暂时没有这次更新。"
+            echo
+            case "$RESULT" in
+              conflict)
+                echo "这些文件两边都改了同一处："
+                echo
+                sed 's/^/- `/; s/$/`/' "$RUNNER_TEMP/unresolved.txt"
+                ;;
+              validation-failed) echo "能合并，但合并后的检查或构建没有通过，见运行记录。" ;;
+              push-rejected) echo "检查都通过了，但推送到 master 被拒绝，见运行记录。" ;;
+            esac
+            echo
+            echo "处理方法："
+            echo
+            echo '```bash'
+            echo "git fetch https://github.com/${UPSTREAM_REPOSITORY}.git master"
+            echo "bash scripts/merge-upstream.sh FETCH_HEAD   # 有冲突时改用 git merge FETCH_HEAD，解决后提交"
+            echo '```'
+            echo
+            echo "通过 PR 合并时用 merge commit，不要 squash。合并后下次同步会自动关闭这个 Issue；同一次上游更新不会重复提醒。"
+            echo
+            echo "运行记录：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } > "$RUNNER_TEMP/issue.md"
+          issue="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title ${title}" --json number --jq '.[0].number // empty')"
+          if [[ -z "$issue" ]]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+              --assignee "$GITHUB_REPOSITORY_OWNER" --body-file "$RUNNER_TEMP/issue.md"
+          elif gh issue view "$issue" --repo "$GITHUB_REPOSITORY" --json body,comments \
+            --jq '.body, .comments[].body' | grep -qF "$upstream_sha"; then
+            echo "上游 ${upstream_sha} 已在 Issue #${issue} 里通知过。"
+          else
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/issue.md"
           fi
-          # Pushing the branch already updated a pull request that is open.
-          existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base master --head upstream-sync --json number --jq '.[0].number // empty')"
-          if [[ -z "$existing" ]]; then
-            gh pr create --repo "$GITHUB_REPOSITORY" --base master --head upstream-sync \
-              --title "同步上游更新" --assignee "$GITHUB_REPOSITORY_OWNER" \
-              --body "自动同步未能直接合并上游 ${UPSTREAM_REPOSITORY} 的 master（${RESULT}，${upstream_sha}），请在此处理后合并。"
-          fi
-          echo "需要手动处理上游同步，见 Pull Request。" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/issue.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Close the sync issue once upstream is merged
         if: steps.merge.outputs.result == 'merged' || steps.merge.outputs.result == 'up-to-date'

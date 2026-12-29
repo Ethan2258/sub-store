@@ -1608,7 +1608,7 @@ export default {
       "license": "Лицензия",
       "noWarranty": "без каких-либо гарантий",
       "licenseText": "Условия",
-      "source": "Исходный код"
+      "source": "Исходный код",
     },
     "changelogs": {
       "title": "История изменений"
