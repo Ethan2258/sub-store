@@ -68,6 +68,8 @@ jobs:
           bash -n scripts/deploy.sh
           bash scripts/check-deploy.sh
           node scripts/check-release.mjs
+          bash -n scripts/merge-upstream.sh
+          node --test tests/*.test.mjs
 
       - name: Check translations
         run: pnpm check:locales

@@ -3,11 +3,10 @@ import { AxiosPromise } from 'axios';
 
 export function useArtifactsApi() {
   return {
-    getArtifacts: (signal?: AbortSignal): AxiosPromise<MyAxiosRes> => {
+    getArtifacts: (): AxiosPromise<MyAxiosRes> => {
       return request({
         url: '/api/artifacts',
         method: 'get',
-        signal,
       });
     },
     getOneArtifact: (name: string): AxiosPromise<MyAxiosRes> => {

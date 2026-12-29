@@ -242,12 +242,10 @@ export const useGlobalStore = defineStore('globalStore', {
       if (options?.skipInit) return;
       await initStores(true, true, true);
     },
-    async setEnv(options?: { bypassCache?: boolean; strict?: boolean; signal?: AbortSignal }) {
+    async setEnv(options?: { bypassCache?: boolean; strict?: boolean }) {
       const res = await envApi.getEnv({
         bypassCache: options?.bypassCache === true,
-        signal: options?.signal,
       });
-      if (options?.signal?.aborted) return null;
       const nextEnv = res?.data?.status === 'success' ? res.data.data : null;
 
       if (!nextEnv?.backend) {

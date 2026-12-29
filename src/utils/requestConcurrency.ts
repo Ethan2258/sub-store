@@ -1,3 +1,5 @@
+import { bindRequestScope } from '@/utils/requestScope';
+
 const DEFAULT_FRONTEND_REQUEST_CONCURRENCY = 3;
 const DEFAULT_FRONTEND_REQUEST_WAIT_TIME = 0;
 
@@ -172,6 +174,7 @@ export const runFrontendRequestTask = async <T>(
   label = 'request',
   options: FrontendRequestTasksOptions = {},
 ): Promise<T> => {
+  [task, options] = bindRequestScope(task, options);
   const requestId = ++requestSequence;
   const queuedAt = Date.now();
   let hasRequestSlot = false;

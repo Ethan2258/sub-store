@@ -592,10 +592,25 @@ html:root {
     }
   }
 
-  // Keep default Sub-Store logo crisp without harsh contrast distortion.
-  .sub-item-wrapper .is-default-icon img {
-    filter: none;
-    opacity: 0.95;
+  // Used share of the traffic, painted under the card's content.
+  .sub-item-wrapper {
+    isolation: isolate;
+  }
+
+  .sub-item-wrapper > .flow-fill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: -1;
+    max-width: 100%;
+    background: var(--flow-fill, rgba(127, 127, 127, 0.05));
+    pointer-events: none;
+    transition: width 0.4s ease;
+
+    &.is-high {
+      background: var(--flow-fill-high, rgba(127, 127, 127, 0.1));
+    }
   }
 
   .sub-item-title {

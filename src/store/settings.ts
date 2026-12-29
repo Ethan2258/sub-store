@@ -356,14 +356,9 @@ export const useSettingsStore = defineStore("settingsStore", {
       }
       this.hasCachedAppearanceNavigationSetting = true;
     },
-    async fetchSettings(signal?: AbortSignal) {
+    async fetchSettings() {
       const { showNotify } = useAppNotifyStore();
-      const res = await runFrontendRequestTask(
-        () => settingsApi.getSettings(signal),
-        "settings.getSettings",
-        { signal },
-      );
-      if (signal?.aborted) return;
+      const res = await runFrontendRequestTask(() => settingsApi.getSettings(), "settings.getSettings");
       if (res?.data?.status === "success" && res?.data?.data) {
         this.syncPlatform = res.data.data.syncPlatform || "";
         this.gistToken = res.data.data.gistToken || "";
@@ -466,9 +461,7 @@ export const useSettingsStore = defineStore("settingsStore", {
       }
     },
     // 备份本地配置到后端（用于兼容外观设置）
-    async syncLocalAppearanceSetting(options?: { signal?: AbortSignal }) {
-      const signal = options?.signal;
-      if (signal?.aborted) return;
+    async syncLocalAppearanceSetting() {
       const globalStore = useGlobalStore();
       const {
         isSimpleMode,
@@ -518,9 +511,8 @@ export const useSettingsStore = defineStore("settingsStore", {
 
       if (this.hasRemoteAppearanceSetting) {
         if (shouldSyncEditorGroupingMode) {
-          await this.changeAppearanceSetting({ appearanceSetting: { editorGroupingMode } }, options);
+          await this.changeAppearanceSetting({ appearanceSetting: { editorGroupingMode } });
         }
-        if (signal?.aborted) return;
         if (hasLocalLegacyAppearanceSetting && this.hasRemoteAppearanceSetting) {
           this.removeLocalAppearanceSetting();
         }
@@ -530,8 +522,7 @@ export const useSettingsStore = defineStore("settingsStore", {
       // 如果有本地持久化的外观设置且后端还没有外观设置，则将其同步到后端
       await this.changeAppearanceSetting({
         appearanceSetting: hasLocalLegacyAppearanceSetting ? data : { editorGroupingMode },
-      }, options);
-      if (signal?.aborted) return;
+      });
       if (hasLocalLegacyAppearanceSetting && this.hasRemoteAppearanceSetting) {
         this.removeLocalAppearanceSetting();
       }
@@ -658,7 +649,7 @@ export const useSettingsStore = defineStore("settingsStore", {
       }
       Toast.hide("theme__loading");
     },
-    async changeAppearanceSetting(data: SettingsPostData, options?: { signal?: AbortSignal }) {
+    async changeAppearanceSetting(data: SettingsPostData) {
       Toast.loading("保存外观设置中...", { cover: true, id: "theme__loading" });
       const { showNotify } = useAppNotifyStore();
       try {
@@ -678,8 +669,7 @@ export const useSettingsStore = defineStore("settingsStore", {
               ),
             }
           : data;
-        const res = await settingsApi.setSettings(requestData, options?.signal);
-        if (options?.signal?.aborted) return;
+        const res = await settingsApi.setSettings(requestData);
         if (res?.data?.status === "success" && res?.data?.data) {
           const hasAppearanceSettingPatch = hasRemoteAppearanceSetting(requestData.appearanceSetting);
           const responseHasAppearanceSetting = hasRemoteAppearanceSetting(res.data.data.appearanceSetting);

@@ -3,19 +3,17 @@ import { AxiosPromise } from 'axios';
 
 export function useSettingsApi() {
   return {
-    getSettings: (signal?: AbortSignal): AxiosPromise<MyAxiosRes> => {
+    getSettings: (): AxiosPromise<MyAxiosRes> => {
       return request({
         url: '/api/settings',
         method: 'get',
-        signal,
       });
     },
-    setSettings: (data: SettingsPostData, signal?: AbortSignal): AxiosPromise<MyAxiosRes> => {
+    setSettings: (data: SettingsPostData): AxiosPromise<MyAxiosRes> => {
       return request({
         url: '/api/settings',
         method: 'patch',
         data,
-        signal,
       });
     },
     syncSettings: (query: 'download' | 'upload', options?: GistBackupSyncOptions): AxiosPromise<MyAxiosRes> => {

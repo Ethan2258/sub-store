@@ -149,7 +149,7 @@ node sub-store.bundle.js
 
 仓库每天定时运行 [`sync-upstream.yml`](.github/workflows/sync-upstream.yml) 同步 `sub-store-org/Sub-Store-Front-End` 的 `master` 分支：
 - 自动保留本仓库独占配置与设计层文件，重新应用依赖安全覆写，并在全部多语言、前端构建、Rust 网关单元测试与端到端校验通过后自动合并并触发新 Release。
-- 若遇到冲突或校验失败，自动创建 Pull Request 或 Issue 提醒人工处理（上游修改工作流文件时需配置具备 `workflow` 权限的 `SYNC_TOKEN`）；同一次上游更新只提醒一次，合并后自动关闭提醒。
+- 语言文件、`package.json`、锁文件、图标与工作流文件的冲突由 `scripts/merge-upstream.sh` 自动处理；仍需人工判断时开一个 Issue 列出冲突文件，同一次上游更新只提醒一次，合并后自动关闭。
 
 ---
 
