@@ -123,7 +123,7 @@ import logoIcon from "@/assets/icons/logo.png";
 import logoRedIcon from "@/assets/icons/logo-red.png";
 import PreviewPanel from "@/components/PreviewPanel.vue";
 import { useBackend } from "@/hooks/useBackend";
-import { useHostAPI } from "@/hooks/useHostAPI";
+import { getCurrentHostUrl, getHostAPIShareBaseUrl } from "@/hooks/useHostAPI";
 import { useAppNotifyStore } from "@/store/appNotify";
 import { useSettingsStore } from "@/store/settings";
 import { useSubsStore } from "@/store/subs";
@@ -154,7 +154,6 @@ const isArchiveEnabled = computed(() => {
 const settingsStore = useSettingsStore();
 const subsStore = useSubsStore();
 const { appearanceSetting, githubProxy, githubProxyRegex } = storeToRefs(settingsStore);
-const { currentUrl: host, currentShareBaseUrl } = useHostAPI();
 const avatarSize = computed(() => {
   if (appearanceSetting.value.isSimpleMode) return "36";
   return props.isDualColumn ? "40" : "48";
@@ -377,8 +376,8 @@ const getShareUrl = () => {
       return "";
     }
     return getSharePublicUrl({
-      host: host.value,
-      shareBaseUrl: currentShareBaseUrl.value,
+      host: getCurrentHostUrl(),
+      shareBaseUrl: getHostAPIShareBaseUrl(),
       secretPath: secretPath.value,
       type: props.data.type,
       name: props.data.name,

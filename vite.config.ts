@@ -142,7 +142,9 @@ const viteConfig = defineConfig((mode: ConfigEnv) => {
         ],
       }),
       createSvgIconsPlugin({
-        iconDirs: [path.resolve(process.cwd(), "src/assets/icons")],
+        // Only <svg-icon> symbols belong in the inline sprite. Other images
+        // in assets/icons are imported by URL when a page needs them.
+        iconDirs: [path.resolve(process.cwd(), "src/assets/sprite")],
         symbolId: "icon-[dir]-[name]",
         customDomId: "__svg__icons__dom__",
       }),
@@ -159,6 +161,7 @@ const viteConfig = defineConfig((mode: ConfigEnv) => {
         outDir: "dist",
         strategies: "generateSW",
         registerType: "prompt",
+        injectRegister: "script-defer",
         // minify: true,
         // includeAssets: ['favicon.svg'],
         manifest: {
@@ -207,6 +210,10 @@ const viteConfig = defineConfig((mode: ConfigEnv) => {
         },
         workbox: {
           globPatterns: ["**/*.{js,css,html,ico,png,svg,webmanifest,json}"],
+          // Our hashed files live outside Vite's default assets/ directory.
+          // Reuse their HTTP cache entries during installation. Workbox still
+          // checks revisions for index.html and other stable URLs on update.
+          dontCacheBustURLsMatching: /-[a-f0-9]{8}\.(?:js|css|png|svg|ico)$/,
           navigateFallback: "/index.html",
           navigateFallbackDenylist: [/(^|\/.+)\/(api|download|share)\/.+/, /^\/_auth(\/|$)/],
           runtimeCaching: [

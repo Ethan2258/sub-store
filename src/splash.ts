@@ -13,8 +13,6 @@ const domReady = new Promise<void>((resolve) => {
   else document.addEventListener('DOMContentLoaded', () => resolve(), { once: true });
 });
 
-setTimeout(() => {
-  Promise.all([import('./main'), domReady]).then(([{ initializeApp }]) => {
-    initializeApp();
-  });
-}, 10);
+Promise.all([import('./main'), domReady]).then(([{ initializeApp }]) => {
+  initializeApp();
+});

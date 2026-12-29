@@ -63,10 +63,37 @@ html:root {
   }
 }
 
-// Skip rendering cards scrolled out of view in long lists.
+// The offscreen estimate and the pending row use the same body height.
+// The compact card is a 24px heading, 2px gap and 19.5px detail line.
+// A real card remembers its measured size once it has been displayed.
+.subs-list-wrapper {
+  --card-body-size: 72px;
+
+  &.simple-list {
+    --card-body-size: 45.5px;
+  }
+
+  &:not(.dual-column-mode) {
+    &.simple-list.show-remarks .has-remark { --card-body-size: 69.5px; }
+    &:not(.simple-list) .has-remark { --card-body-size: 92px; }
+  }
+}
+
 .sub-item-wrapper {
   content-visibility: auto;
-  contain-intrinsic-size: auto 67px;
+  contain-intrinsic-block-size: auto var(--card-body-size, 67px);
+}
+
+// Let the browser arbitrate vertical pans and pinch zoom. NutUI handles
+// horizontal swipes on the card without a cancelable page-wide touchmove.
+.nut-swipe.sub-item-swipe {
+  touch-action: pan-y pinch-zoom;
+  transition: transform 220ms var(--motion-ease-out);
+
+  // Follow the finger directly. Only animate the snap on release.
+  &.is-touching {
+    transition: none;
+  }
 }
 
 // Rows inside a group are drawn by the group itself: no per-row background,
@@ -603,10 +630,11 @@ html:root {
     bottom: 0;
     left: 0;
     z-index: -1;
-    max-width: 100%;
+    width: 100%;
+    transform-origin: left;
     background: var(--flow-fill, rgba(127, 127, 127, 0.05));
     pointer-events: none;
-    transition: width 0.4s ease;
+    transition: transform 0.32s var(--motion-ease-out);
 
     &.is-high {
       background: var(--flow-fill-high, rgba(127, 127, 127, 0.1));

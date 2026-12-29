@@ -37,7 +37,10 @@ export function useTagFilter(module: TagFilterModule, items: () => TaggableItem[
   const setTag = (value: string) => {
     selected.value = value;
     saveTagFilter(module, value);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    // Animating through hundreds of offscreen rows would mount them all.
+    const animate = window.scrollY < window.innerHeight
+      && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: animate ? "smooth" : "instant" as ScrollBehavior });
   };
   const handleTagsMutated = (event: TagMutationEvent) => {
     selected.value = resolveFilterTagAfterMutation(selected.value, module, event);

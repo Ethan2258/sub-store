@@ -1,9 +1,6 @@
 <template>
   <div
     style="overflow: hidden; -webkit-user-select: none; user-select: none"
-    @touchstart="onTouchStart"
-    @touchmove="onTouchMove"
-    @touchend="onTouchEnd"
   >
     <!-- 添加订阅弹窗 -->
     <!-- lock-scroll -->
@@ -107,7 +104,11 @@
 
     <!-- 页面内容 -->
     <!-- 有数据 -->
-    <div class="subs-list-wrapper" :class="{ 'dual-column-mode': isDualColumnMode }">
+    <div class="subs-list-wrapper" :class="{
+      'dual-column-mode': isDualColumnMode,
+      'simple-list': appearanceSetting.isSimpleMode,
+      'show-remarks': appearanceSetting.isSimpleShowRemark,
+    }">
       <div v-if="tags && tags.length > 0" ref="radioWrapperRef" class="radio-wrapper" >
         <!-- <nut-radiogroup v-model="tag" direction="horizontal"> -->
           <!-- <nut-radio v-for="i in tags" shape="button" :label="String(i.value)">{{ i.label }}</nut-radio> -->
@@ -139,8 +140,14 @@
             @start="handleDragStart(files)"
             @end="handleDragEnd(files)"
           >
-            <template #item="{ element }">
-              <div :key="element.name" class="draggable-item">
+            <template #item="{ element, index }">
+              <DeferredListItem
+                :key="element.name"
+                class="draggable-item"
+                :index="index"
+                :item="element"
+                :dual="isDualColumnMode"
+              >
                 <FileListItem
                   :file="element"
                   type="file"
@@ -148,7 +155,7 @@
                   :is-dual-column="isDualColumnMode"
                   @share="handleShare"
                 />
-              </div>
+              </DeferredListItem>
             </template>
           </draggable>
         </div>
@@ -207,6 +214,7 @@
 </template>
 
 <script lang="ts" setup>
+import DeferredListItem from "@/components/DeferredListItem.vue";
 import { storeToRefs } from "pinia";
 import { ref, toRaw, onMounted, computed, watch } from "vue";
 import draggable from "vuedraggable";
@@ -232,7 +240,7 @@ import { useTagBarHeight } from "@/hooks/useTagBarHeight";
 import { isMobile } from "@/utils/isMobile";
 import { getShareCreatePath } from "@/utils/share";
 import { listItemMatchesSearch, shouldSearchListRemark } from "@/utils/listSearch";
-import TagManagerPopup from "@/components/TagManagerPopup.vue";
+import TagManagerPopup from "@/components/LazyTagManagerPopup.vue";
 import { useTagFilter } from "@/hooks/useTagFilter";
 
 import { useRouter } from "vue-router";
@@ -286,8 +294,6 @@ const swipeDisabled = ref(false);
 const isDualColumnMode = computed(() => {
   return effectiveListViewMode.value === "dual-column";
 });
-const touchStartY = ref(null);
-const touchStartX = ref(null);
 const sortFailed = ref(false);
 const { tags, tag, setTag, handleTagsMutated, matches: shouldShowElementByTag } = useTagFilter(
   "file",
@@ -305,27 +311,6 @@ const tagNavBarHeight = computed(() => {
 onMounted(() => {
   methodStore.registerMethod("addFile", editFile);
 });
-const onTouchStart = (event: TouchEvent) => {
-  touchStartY.value = Math.abs(event.touches[0].clientY);
-  touchStartX.value = Math.abs(event.touches[0].clientX);
-};
-
-const onTouchMove = (event: TouchEvent) => {
-  const deltaY = Math.abs(event.changedTouches[0].clientY - touchStartY.value);
-  const deltaX = Math.abs(event.changedTouches[0].clientX - touchStartX.value);
-
-  const isScrollingUp = deltaX > 2;
-  const isScrollingUps = deltaY < 10;
-
-  if (isScrollingUp && isScrollingUps) {
-    event.preventDefault();
-  }
-};
-
-const onTouchEnd = () => {
-  touchStartY.value = null;
-  touchStartX.value = null;
-};
 
 const refresh = () => {
   initStores(true, true, true);

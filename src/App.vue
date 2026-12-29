@@ -27,7 +27,7 @@ import { useSubsStore } from "@/store/subs";
 import { getFlowsUrlList } from "@/utils/getFlowsUrlList";
 import { initStores } from "@/utils/initApp";
 import { storeToRefs } from "pinia";
-import { ref, watchEffect, onMounted, computed } from "vue";
+import { ref, watch, watchEffect, onMounted, computed } from "vue";
 import { useHostAPI } from "@/hooks/useHostAPI"; //onMounted
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -41,7 +41,6 @@ const { shouldShowSideBar } = useWideScreenNarrowMode();
 
 const { subs, flows } = storeToRefs(subsStore);
 
-const allLength = ref(null);
 // 初始化时检查sessionStorage中是否有保存的状态
 const showMagicPathDialog = ref(false);
 // 添加状态变量，用于跟踪后端连接状态的检查过程
@@ -237,14 +236,19 @@ useThemes();
 // 初始化应用数据（顶部通知）
 //   initStores(true, true, false);
 
-// 设置流量刷新状态
-watchEffect(() => {
-  const flowKeys = getFlowsUrlList(subs.value).map(([url]) => url);
-  allLength.value = flowKeys.length;
-  globalStore.setFlowFetching(
-    flowKeys.some(url => !(url in flows.value)),
-  );
-});
+// Flow results arrive independently. Entries are added or replaced, so we
+// only need to advance past each key once until the list or table changes.
+watch(
+  [() => getFlowsUrlList(subs.value), flows],
+  ([requests, results], _, onCleanup) => {
+    let pending = 0;
+    onCleanup(watchEffect(() => {
+      while (pending < requests.length && requests[pending][0] in results) pending++;
+      globalStore.setFlowFetching(pending < requests.length);
+    }));
+  },
+  { immediate: true },
+);
 
 watchEffect(() => {
   // 只有当加载完成且后端连接检查也完成时才执行

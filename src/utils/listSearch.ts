@@ -48,14 +48,11 @@ export const listItemMatchesSearch = (
     return true;
   }
 
-  const searchableValues = [
-    getListSearchDisplayName(item),
-    ...normalizeTagArray(item.tag).map(normalizeSearchText),
-  ];
+  if (getListSearchDisplayName(item).includes(normalizedQuery)) return true;
+  if (options.includeRemark !== false && normalizeSearchText(item.remark).includes(normalizedQuery)) return true;
 
-  if (options.includeRemark !== false) {
-    searchableValues.push(normalizeSearchText(item.remark));
-  }
-
-  return searchableValues.some((value) => value.includes(normalizedQuery));
+  // Array tags are already separate terms. Avoid allocating a Set and two
+  // arrays on every keystroke, while still handling legacy comma-separated tags.
+  const tags = Array.isArray(item.tag) ? item.tag : normalizeTagArray(item.tag);
+  return tags.some((tag) => typeof tag === "string" && normalizeSearchText(tag).includes(normalizedQuery));
 };

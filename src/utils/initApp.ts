@@ -49,7 +49,7 @@ export const initStores = async (
 
       // Lists don't depend on the env check; start them together so the
       // page waits for one round trip instead of several in a row.
-      const subsPromise = runInRequestScope(signal, () => subsStore.fetchSubsData());
+      const lists = runInRequestScope(signal, () => subsStore.startListRequests());
 
       const configuredTimeout = Number(localStorage.getItem("timeout"));
       const timeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout > 0
@@ -84,18 +84,18 @@ export const initStores = async (
         throw new Error("Failed to get backend environment info");
       }
 
-      await subsPromise;
-      if (!isCurrent()) return;
-      // Traffic only needs the subscription list, so it no longer waits for
-      // sync configs and settings (the backend takes ~0.4s on settings).
-      if (needFetchFlow) {
-        flowsPromise = fetchFlows().catch((error) => {
-          if (!signal.aborted) console.error("Error fetching flows:", error);
-        });
-      }
+      // Queue settings and sync configs as soon as the backend is known.
+      // They mustn't sit behind a slow traffic query for every subscription.
       await runInRequestScope(signal, () => Promise.all([
-        artifactsStore.fetchArtifactsData(),
         settingsStore.fetchSettings(),
+        artifactsStore.fetchArtifactsData(),
+        lists.all,
+        lists.subscriptions.then(loaded => {
+          if (!loaded || !isCurrent() || !needFetchFlow) return;
+          flowsPromise = fetchFlows().catch((error) => {
+            if (!signal.aborted) console.error("Error fetching flows:", error);
+          });
+        }),
       ]));
       if (!isCurrent()) return;
       await runInRequestScope(signal, () => settingsStore.syncLocalAppearanceSetting());
@@ -111,11 +111,13 @@ export const initStores = async (
       }
     } catch (error) {
       if (!isCurrent()) return;
+      // Prevent late list responses from repopulating the failed session.
+      controller.abort();
       console.error("Error initializing stores:", error);
       globalStore.setFetchResult(false);
       subsStore.subs = [];
       subsStore.collections = [];
-      isSucceed = false;
+      return;
     }
 
     if (!isCurrent()) return;
@@ -124,9 +126,7 @@ export const initStores = async (
     }
     globalStore.setLoading(false);
 
-    if (needFetchFlow) {
-      await (flowsPromise ?? fetchFlows());
-    }
+    await flowsPromise;
   } finally {
     if (activeInitialization === controller) {
       globalStore.setLoading(false);

@@ -5,8 +5,7 @@
     :class="{ 'is-dual-column': props.isDualColumn }"
     ref="swipe"
     :disabled="props.disabled"
-    @close="setIsMoveClose()"
-    @open="setIsMoveOpen()"
+    v-bind="swipeEvents"
   >
     <div
       class="sub-item-wrapper"
@@ -106,7 +105,7 @@
 
             <button
               class="copy-sub-link"
-              @click.stop="swipeController"
+              @click.stop="toggleSwipe(appearanceSetting.isLeftRight)"
               v-if="!isMobile()"
               ref="moreAction"
             >
@@ -123,7 +122,7 @@
             </template>
           </p>
           <p
-            v-if="isDualNonSimpleMode || remark"
+            v-if="isDualNonSimpleMode || remarkText"
             class="sub-item-remark"
             :class="{ 'dual-non-simple-second-line': isDualNonSimpleMode }"
           >
@@ -140,7 +139,7 @@
             </template>
           </p>
           <p
-            v-if="remark && appearanceSetting.isSimpleShowRemark && !shouldInlineRemarkInSecondLine"
+            v-if="remarkText && appearanceSetting.isSimpleShowRemark && !shouldInlineRemarkInSecondLine"
             class="sub-item-remark"
           >
             <span>{{ remarkText }}</span>
@@ -249,19 +248,18 @@
   import { useGlobalStore } from '@/store/global';
   import { useSettingsStore } from '@/store/settings';
   import { useSubsStore } from '@/store/subs';
-  import { getString } from '@/utils/flowTransfer';
   import { createGithubProxyUrlRewriter } from '@/utils/githubProxy';
   import { resolveImageFit } from '@/utils/iconFit';
   import { isMobile } from '@/utils/isMobile';
   import { openManagedDeleteDialog } from '@/utils/archive';
   import { Dialog, Toast } from '@nutui/nutui';
-  import dayjs from 'dayjs';
   import { storeToRefs } from 'pinia';
   import { computed, defineAsyncComponent, ref, toRaw } from 'vue';
   import { copyText } from '@/utils/clipboard';
   import { useI18n } from 'vue-i18n';
   import { useRouter, useRoute } from 'vue-router';
-  import { useHostAPI } from '@/hooks/useHostAPI';
+  import { useListSwipe } from "@/hooks/useListSwipe";
+  import { getCurrentHostUrl } from '@/hooks/useHostAPI';
   import { useBackend } from "@/hooks/useBackend";
   import clashmetaIcon from '@/assets/icons/clashmeta_color.png';
   import { isMihomoConfigFileType } from "@/utils/fileType";
@@ -291,9 +289,8 @@
   const filePreviewIsVisible = ref(false);
   usePopupRoute(filePreviewIsVisible);
   const previewData = ref();
-  const moreAction = ref();
-  const swipe = ref();
-  const swipeIsOpen = ref(false);
+  const { swipe, moreAction, swipeEvents, toggleSwipe, closeSwipe, handleContentClick } =
+    useListSwipe(() => previewFile());
   const compareData = ref();
   const router = useRouter();
   const route = useRoute();
@@ -303,28 +300,14 @@
   const subsApi = useSubsApi();
   const filesApi = useFilesApi();
   const { appearanceSetting, githubProxy, githubProxyRegex } = storeToRefs(settingsStore);
-  const {
-    isFlowFetching,
-    // isSimpleMode,
-    // isLeftRight,
-    // isIconColor,
-    // isSimpleReicon,
-    // isDefaultIcon
-  } = storeToRefs(globalStore);
 
-  const displayName =
-    props[props.type].displayName || props[props.type]['display-name'] || props[props.type].name;
+  const displayName = computed(() =>
+    props[props.type].displayName || props[props.type]['display-name'] || props[props.type].name,
+  );
 
   const name = props[props.type].name;
   const tag = computed(() => props[props.type]?.tag || []);
-  const remark = props[props.type].remark;
-  const remarkText = computed(() => {
-    if (remark) {
-      return remark;
-    } else {
-      return "";
-    }
-  })
+  const remarkText = computed(() => props[props.type].remark || "");
   const shouldInlineRemarkInSecondLine = computed(() => {
     return Boolean(
       props.isDualColumn
@@ -339,7 +322,6 @@
       && !appearanceSetting.value.isSimpleMode,
     );
   });
-  const { flows } = storeToRefs(subsStore);
   const icon = computed(() => {
     if (isMihomoConfigFileType(props.file.type)) return clashmetaIcon;
     return appearanceSetting.value.isDefaultIcon ? logoIcon : logoRedIcon;
@@ -471,105 +453,10 @@
     }
   };
 
-  const swipeController = () => {
-    if (swipeIsOpen.value) {
-      swipe.value.close();
-      swipeIsOpen.value = false;
-      if(moreAction.value) moreAction.value.style.transform = 'rotate(0deg)';
-
-      document.removeEventListener('click', handleGlobalClick);
-    } else {
-      if (appearanceSetting.value.isLeftRight) {
-        swipe.value.open('right');
-        setTimeout(() => {
-          swipeIsOpen.value = true;
-          setTimeout(() => {
-            document.addEventListener('click', handleGlobalClick);
-          }, 10);
-        }, 100);
-      } else {
-        swipe.value.open('left');
-        setTimeout(() => {
-          swipeIsOpen.value = true;
-          if(moreAction.value) moreAction.value.style.transform = 'rotate(180deg)';
-
-          setTimeout(() => {
-            document.addEventListener('click', handleGlobalClick);
-          }, 10);
-        }, 100);
-      }
-    }
-  };
-
-  const handleGlobalClick = (event) => {
-    const swipeRightEl = document.querySelector('.nut-swipe__right');
-    const swipeLeftEl = document.querySelector('.nut-swipe__left');
-
-    if ((swipeRightEl && swipeRightEl.contains(event.target)) ||
-        (swipeLeftEl && swipeLeftEl.contains(event.target))) {
-      return;
-    }
-
-    swipe.value.close();
-    swipeIsOpen.value = false;
-    if (moreAction.value) moreAction.value.style.transform = 'rotate(0deg)';
-
-    document.removeEventListener('click', handleGlobalClick);
-  };
-
-  const ismove = ref(false);
-
-  const setIsMoveOpen = () => {
-    ismove.value = true;
-
-    setTimeout(() => {
-      swipeIsOpen.value = true;
-      if (moreAction.value) moreAction.value.style.transform = 'rotate(180deg)';
-    }, 100);
-
-    setTimeoutTF();
-  };
-
-  const setIsMoveClose = () => {
-    ismove.value = true;
-    swipeIsOpen.value = false;
-    if (moreAction.value) moreAction.value.style.transform = 'rotate(0deg)';
-    setTimeoutTF();
-  };
-
-  const setTimeoutTF = () => {
-    setTimeout(() => {
-      ismove.value = false;
-    }, 200);
-  };
-
-  const handleContentClick = (event) => {
-    event.stopPropagation();
-
-    if (swipeIsOpen.value) {
-      swipe.value.close();
-      swipeIsOpen.value = false;
-      if (moreAction.value) moreAction.value.style.transform = 'rotate(0deg)';
-      return;
-    }
-
-    if (!ismove.value) {
-      previewFile();
-    }
-  };
-
   const onDeleteConfirm = async (mode: DeleteMode = 'permanent') => {
     await subsStore.deleteFile(name, mode);
     // Notify.danger(t('subPage.deleteSub.succeedNotify'), { duration: 1500 });
   };
-
-  const closeExpandedMenu = () => {
-    swipe.value.close();
-    swipeIsOpen.value = false;
-    if (moreAction.value) moreAction.value.style.transform = 'rotate(0deg)';
-    document.removeEventListener('click', handleGlobalClick);
-  };
-
 
   const onClickCopyConfig = async () => {
     const data = JSON.parse(JSON.stringify(toRaw(props.file)));
@@ -580,7 +467,7 @@
     await subsStore.fetchSubsData();
     Toast.hide('copyConfig');
     showNotify({ title: t('subPage.copyConfigNotify.succeed') });
-    closeExpandedMenu();
+    closeSwipe();
   };
 
   const onClickEdit = () => {
@@ -591,11 +478,11 @@
     openManagedDeleteDialog({
       enabled: isArchiveEnabled.value,
       managedTitle: t('archivePage.liveDelete.title'),
-      managedContent: t('archivePage.liveDelete.desc', { displayName }),
+      managedContent: t('archivePage.liveDelete.desc', { displayName: displayName.value }),
       managedCancelText: t('archivePage.liveDelete.btn.archive'),
       managedOkText: t('archivePage.liveDelete.btn.permanent'),
       legacyTitle: t('subPage.deleteSub.title'),
-      legacyContent: t('subPage.deleteSub.desc', { displayName }),
+      legacyContent: t('subPage.deleteSub.desc', { displayName: displayName.value }),
       legacyCancelText: t('subPage.deleteSub.btn.cancel'),
       legacyOkText: t('subPage.deleteSub.btn.confirm'),
       onArchive: () => onDeleteConfirm('archive'),
@@ -604,7 +491,6 @@
   };
 
   const { showNotify } = useAppNotifyStore();
-  const { currentUrl: host } = useHostAPI();
   const emit = defineEmits(["share"]);
 
   const shareBtnVisible = computed(() => {
@@ -629,7 +515,7 @@
       });
     } finally {
       Toast.hide('exportConfig');
-      closeExpandedMenu();
+      closeSwipe();
     }
   };
 
@@ -641,7 +527,7 @@
   };
   const onClickCopyLink = async () => {
     const path = `/api/file/${encodeURIComponent(name)}`;
-    const url = `${host.value}${path}`;
+    const url = `${getCurrentHostUrl()}${path}`;
 
     try {
       await copyText(url);

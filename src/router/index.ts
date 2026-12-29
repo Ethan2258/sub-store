@@ -62,8 +62,6 @@ const getCurrentScrollTop = () => {
 
 const scrollToPosition = (top = 0) => {
   window.scrollTo({ left: 0, top, behavior: "instant" as any });
-  document.documentElement.scrollTop = top;
-  document.body.scrollTop = top;
 
   scrollContainers.forEach(selector => {
     document.querySelector(selector)?.scrollTo?.({ left: 0, top });
@@ -350,45 +348,32 @@ router.onError((error) => {
   });
 });
 
-// 全局前置守卫
-router.afterEach(async (to, from) => {
+// Only confirmed navigations may move the page or cancel its flow requests.
+router.afterEach(async (to, from, failure) => {
+  if (failure) return;
+  if (to.path !== '/subs') useSubsStore().cancelFetchFlows();
+  const switchingTabs = isTabSwitch(to, from);
+  if (isTabRoute(from) && from.path !== to.path) {
+    const top = switchingTabs ? 0 : getCurrentScrollTop();
+    globalStore.setSavedPositions(from.path, { left: 0, top });
+  }
   resetDocumentScrollStyles();
-  // console.log(`afterEach ${from.path} => ${to.path}`)
-  if (to?.path && from?.path !== to?.path) {
-    const shouldResetTabScroll = isTabSwitch(to, from);
-    let scrollTop = 0;
-    if (to?.meta?.needTabBar && globalStore !== null && !shouldResetTabScroll) {
-      const savedPositions = toRaw(globalStore.savedPositions);
-      if (savedPositions[to.path]?.top) {
-        scrollTop = savedPositions[to.path]?.top
-        // console.log(`读取到 ${to.path} 保存的滚动位置：${scrollTop}`)
-      }
-    }
-    // console.log(`${to.path} 滚动到：${scrollTop}`)
-    await nextTick()
-    scrollToPosition(scrollTop);
+  if (from.path === to.path) return;
 
-    if (shouldResetTabScroll) {
-      requestAnimationFrame(() => scrollToPosition(0));
-    }
+  const top = isTabRoute(to) && !switchingTabs ? globalStore.savedPositions[to.path]?.top ?? 0 : 0;
+  await nextTick();
+  if (router.currentRoute.value !== to) return;
+  scrollToPosition(top);
+  if (switchingTabs) {
+    requestAnimationFrame(() => {
+      if (router.currentRoute.value === to && getCurrentScrollTop()) scrollToPosition(0);
+    });
   }
 });
 router.beforeEach((to, from) => {
   document.title = 'Sub-Store';
-  // console.log(`beforeEach ${from.path} => ${to.path}`)
-  if (to?.path !== '/subs') {
-    useSubsStore().cancelFetchFlows();
-  }
   if (!globalStore) {
     globalStore = useGlobalStore();
-  }
-  if (globalStore) {
-    if (from?.meta?.needTabBar && from?.path !== to?.path) {
-      // if (from?.meta?.needTabBar) {
-        const scrollTop = isTabSwitch(to, from) ? 0 : getCurrentScrollTop();
-        // console.log(`保存 ${from.path} 滚动位置：${scrollTop}`)
-        globalStore.setSavedPositions(from.path, { left: 0, top: scrollTop })
-      }
   }
   return true
 })

@@ -17,7 +17,11 @@
       </div>
     </Teleport>
 
-    <div class="subs-list-wrapper" :class="{ 'dual-column-mode': isDualColumnMode }">
+    <div class="subs-list-wrapper" :class="{
+      'dual-column-mode': isDualColumnMode,
+      'simple-list': appearanceSetting.isSimpleMode,
+      'show-remarks': appearanceSetting.isSimpleShowRemark,
+    }">
       <div
         v-if="hasEntries && showTagBar"
         ref="radioWrapperRef"
@@ -87,8 +91,14 @@
             @start="handleDragStart"
             @end="handleDragEnd"
           >
-            <template #item="{ element }">
-              <div :key="element.id" class="draggable-item">
+            <template #item="{ element, index }">
+              <DeferredListItem
+                :key="element.id"
+                class="draggable-item"
+                :index="index"
+                :item="element"
+                :dual="isDualColumnMode"
+              >
                 <div
                   v-if="isSelectionMode"
                   class="archive-select-item"
@@ -112,7 +122,7 @@
                   @restore="restoreEntry"
                   @delete="confirmDeleteEntry"
                 />
-              </div>
+              </DeferredListItem>
             </template>
           </draggable>
         </div>
@@ -163,8 +173,14 @@
             @start="handleDragStart"
             @end="handleDragEnd"
           >
-            <template #item="{ element }">
-              <div :key="element.id" class="draggable-item">
+            <template #item="{ element, index }">
+              <DeferredListItem
+                :key="element.id"
+                class="draggable-item"
+                :index="index"
+                :item="element"
+                :dual="isDualColumnMode"
+              >
                 <div
                   v-if="isSelectionMode"
                   class="archive-select-item"
@@ -188,7 +204,7 @@
                   @restore="restoreEntry"
                   @delete="confirmDeleteEntry"
                 />
-              </div>
+              </DeferredListItem>
             </template>
           </draggable>
         </div>
@@ -239,8 +255,14 @@
             @start="handleDragStart"
             @end="handleDragEnd"
           >
-            <template #item="{ element }">
-              <div :key="element.id" class="draggable-item">
+            <template #item="{ element, index }">
+              <DeferredListItem
+                :key="element.id"
+                class="draggable-item"
+                :index="index"
+                :item="element"
+                :dual="isDualColumnMode"
+              >
                 <div
                   v-if="isSelectionMode"
                   class="archive-select-item"
@@ -264,7 +286,7 @@
                   @restore="restoreEntry"
                   @delete="confirmDeleteEntry"
                 />
-              </div>
+              </DeferredListItem>
             </template>
           </draggable>
         </div>
@@ -315,8 +337,14 @@
             @start="handleDragStart"
             @end="handleDragEnd"
           >
-            <template #item="{ element }">
-              <div :key="element.id" class="draggable-item">
+            <template #item="{ element, index }">
+              <DeferredListItem
+                :key="element.id"
+                class="draggable-item"
+                :index="index"
+                :item="element"
+                :dual="isDualColumnMode"
+              >
                 <div
                   v-if="isSelectionMode"
                   class="archive-select-item"
@@ -340,7 +368,7 @@
                   @restore="restoreEntry"
                   @delete="confirmDeleteEntry"
                 />
-              </div>
+              </DeferredListItem>
             </template>
           </draggable>
         </div>
@@ -391,8 +419,14 @@
             @start="handleDragStart"
             @end="handleDragEnd"
           >
-            <template #item="{ element }">
-              <div :key="element.id" class="draggable-item">
+            <template #item="{ element, index }">
+              <DeferredListItem
+                :key="element.id"
+                class="draggable-item"
+                :index="index"
+                :item="element"
+                :dual="isDualColumnMode"
+              >
                 <div
                   v-if="isSelectionMode"
                   class="archive-select-item"
@@ -416,7 +450,7 @@
                   @restore="restoreEntry"
                   @delete="confirmDeleteEntry"
                 />
-              </div>
+              </DeferredListItem>
             </template>
           </draggable>
         </div>
@@ -484,6 +518,7 @@
 </template>
 
 <script lang="ts" setup>
+import DeferredListItem from "@/components/DeferredListItem.vue";
 import { storeToRefs } from 'pinia';
 import { computed, createVNode, onMounted, ref, toRaw, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -582,19 +617,19 @@ const filteredFileEntries = useFilteredDraggableList(fileEntries, shouldShowEntr
 const filteredArtifactEntries = useFilteredDraggableList(artifactEntries, shouldShowEntry);
 const filteredShareEntries = useFilteredDraggableList(shareEntries, shouldShowEntry);
 
-const subEntryCount = computed(() => subEntries.value.filter(shouldShowEntry).length);
-const colEntryCount = computed(() => colEntries.value.filter(shouldShowEntry).length);
-const fileEntryCount = computed(() => fileEntries.value.filter(shouldShowEntry).length);
-const artifactEntryCount = computed(() => artifactEntries.value.filter(shouldShowEntry).length);
-const shareEntryCount = computed(() => shareEntries.value.filter(shouldShowEntry).length);
+const subEntryCount = computed(() => filteredSubEntries.value.length);
+const colEntryCount = computed(() => filteredColEntries.value.length);
+const fileEntryCount = computed(() => filteredFileEntries.value.length);
+const artifactEntryCount = computed(() => filteredArtifactEntries.value.length);
+const shareEntryCount = computed(() => filteredShareEntries.value.length);
 
 const allEntries = computed(() => [
-  ...subEntries.value,
-  ...colEntries.value,
-  ...fileEntries.value,
-  ...artifactEntries.value,
-  ...shareEntries.value,
-].filter((entry) => shouldShowEntry(entry)));
+  ...filteredSubEntries.value,
+  ...filteredColEntries.value,
+  ...filteredFileEntries.value,
+  ...filteredArtifactEntries.value,
+  ...filteredShareEntries.value,
+]);
 
 const selectedEntryIdSet = computed(() => new Set(selectedEntryIds.value));
 const selectedEntries = computed(() =>
@@ -730,28 +765,27 @@ const toggleTypeSelection = (type: ArchiveGroupKey) => {
 };
 
 watch(
-  () => entries.value,
-  (value) => {
-    const groupedEntries = groupArchiveEntriesByType(value);
-    subEntries.value = [...groupedEntries.sub];
-    colEntries.value = [...groupedEntries.col];
-    fileEntries.value = [...groupedEntries.file];
-    artifactEntries.value = [...groupedEntries.artifact];
-    shareEntries.value = [...groupedEntries.share];
+  () => groupArchiveEntriesByType(entries.value),
+  (groupedEntries) => {
+    subEntries.value = groupedEntries.sub;
+    colEntries.value = groupedEntries.col;
+    fileEntries.value = groupedEntries.file;
+    artifactEntries.value = groupedEntries.artifact;
+    shareEntries.value = groupedEntries.share;
   },
-  { immediate: true, deep: true },
+  { immediate: true },
 );
 
 watch(
-  allEntries,
+  () => allEntries.value.map((entry) => entry.id),
   (value) => {
-    const validIds = new Set(value.map((entry) => entry.id));
+    const validIds = new Set(value);
     selectedEntryIds.value = selectedEntryIds.value.filter((id) => validIds.has(id));
     if (!value.length) {
       exitSelectionMode();
     }
   },
-  { immediate: true, deep: true },
+  { immediate: true },
 );
 
 const init = async () => {

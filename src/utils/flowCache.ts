@@ -2,78 +2,100 @@
 // Copyright (C) 2026 ZHENG YI HENG
 
 // Last known traffic per subscription, so the list can show it right away and
-// refresh it in the background. Keyed by subscription name and holding only
-// the usage figures: no URLs (they carry tokens) and no node content.
-//
-// It watches the subscriptions store from outside instead of living in it, to
-// keep src/store/subs.ts close to upstream.
-import { toRaw, watch } from 'vue';
+// refresh it in the background. Never persist URLs, node content or metadata.
+import { watch } from 'vue';
 
 import type { useSubsStore } from '@/store/subs';
 import { getFlowsUrlList } from '@/utils/getFlowsUrlList';
 
 const STORAGE_KEY = 'subFlowCache:v1';
 const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
-type CachedFlow = { at: number; data: any };
+type CachedFlow = { at: number; data: Pick<Flow, 'status' | 'data'> };
 
-const readCache = (): Record<string, CachedFlow> => {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
+const snapshot = (flow: MyAxiosRes | undefined, at: number): CachedFlow | null => {
+  if (flow?.status !== 'success' || !flow.data?.usage) return null;
+  const { total, expires, remainingDays, usage: { upload, download } } = flow.data;
+  if (![upload, download, total].every(Number.isFinite)) return null;
+  return {
+    at,
+    data: {
+      status: 'success',
+      data: {
+        total,
+        usage: { upload, download },
+        expires: Number.isFinite(expires) ? expires : undefined,
+        remainingDays: Number.isFinite(remainingDays) ? remainingDays : undefined,
+      },
+    },
+  };
 };
 
-const writeCache = (cache: Record<string, CachedFlow>) => {
+const readCache = () => {
+  // Names such as "constructor" are valid subscription names.
+  const cache: Record<string, CachedFlow> = Object.create(null);
   try {
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    const now = Date.now();
+    for (const name of Object.keys(parsed)) {
+      const entry = parsed[name];
+      if (!Number.isFinite(entry?.at) || now - entry.at > MAX_AGE) continue;
+      const cached = snapshot(entry.data, entry.at);
+      if (cached) cache[name] = cached;
+    }
+  } catch {
+    // Storage may be unavailable or contain invalid JSON.
+  }
+  return cache;
+};
+
+const pending = new Map<string, CachedFlow | null>();
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+const flush = () => {
+  clearTimeout(timer);
+  timer = undefined;
+  if (!pending.size) return;
+  // Merge with the latest on-disk version in case another tab wrote entries.
+  const cache = readCache();
+  for (const [name, entry] of pending) {
+    if (entry) cache[name] = entry;
+    else delete cache[name];
+  }
+  pending.clear();
+  try {
+    // Clearing all frontend data triggers a reload (and pagehide).
+    // Don't recreate the cache with traffic that was still in the queue.
+    if (localStorage.length === 0) return;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
   } catch {
     // Storage may be full or disabled; the cache is only a convenience.
   }
 };
 
-let installed = false;
+// Record only the changed subscription. One timer per burst avoids a deep
+// traversal and a synchronous localStorage round trip for every response.
+export const cacheFlow = (name: string, flow?: MyAxiosRes) => {
+  pending.set(name, snapshot(flow, Date.now()));
+  timer ??= setTimeout(flush, 300);
+};
 
+let installed = false;
 export const installFlowCache = (store: ReturnType<typeof useSubsStore>) => {
   if (installed) return;
   installed = true;
-  const saved = new Map<string, unknown>();
+  window.addEventListener('pagehide', flush);
 
-  // A new list arrived: show the last known traffic until fresh numbers do.
-  // Entries are marked `cached`, so fetchFlows still counts them as missing.
+  // Entries are marked cached, so fetchFlows still counts them as missing.
   watch(
     () => store.subs,
     (subs) => {
       const cache = readCache();
-      const now = Date.now();
       getFlowsUrlList(subs).forEach(([url, name, noFlow, hideExpire, showRemaining]) => {
-        const entry = cache[name];
-        if (noFlow || url in store.flows || !entry || now - entry.at > MAX_AGE) return;
+        const entry = pending.has(name) ? pending.get(name) : cache[name];
+        if (noFlow || url in store.flows || !entry) return;
         (store.flows as Record<string, any>)[url] = { ...entry.data, hideExpire, showRemaining, cached: true };
       });
     },
     { flush: 'sync' },
-  );
-
-  // Fresh numbers arrived: remember them, and forget what no longer has any.
-  watch(
-    () => store.flows,
-    (flows) => {
-      let cache: Record<string, CachedFlow> | undefined;
-      getFlowsUrlList(store.subs).forEach(([url, name]) => {
-        const flow = toRaw((flows as Record<string, any>)[url]);
-        if (!flow || flow.cached || saved.get(name) === flow) return;
-        saved.set(name, flow);
-        cache ??= readCache();
-        if (flow.status === 'success' && flow.data?.usage) {
-          cache[name] = { at: Date.now(), data: { status: flow.status, data: flow.data } };
-        } else {
-          delete cache[name];
-        }
-      });
-      if (cache) writeCache(cache);
-    },
-    { deep: true },
   );
 };

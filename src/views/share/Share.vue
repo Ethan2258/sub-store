@@ -77,7 +77,11 @@
 
     <!-- 页面内容 -->
     <!-- 有数据 -->
-    <div class="subs-list-wrapper" :class="{ 'dual-column-mode': isDualColumnMode }">
+    <div class="subs-list-wrapper" :class="{
+      'dual-column-mode': isDualColumnMode,
+      'simple-list': appearanceSetting.isSimpleMode,
+      'show-remarks': appearanceSetting.isSimpleShowRemark,
+    }">
       <div
         v-if="hasShares && showTagBar"
         ref="radioWrapperRef"
@@ -157,10 +161,13 @@
             @start="handleDragStart(subShareData)"
             @end="handleDragEnd"
           >
-            <template #item="{ element }">
-              <div
+            <template #item="{ element, index }">
+              <DeferredListItem
                 :key="getShareSelectionKey(element)"
                 class="draggable-item"
+                :index="index"
+                :item="element"
+                :dual="isDualColumnMode"
               >
                 <div
                   v-if="isSelectionMode"
@@ -187,7 +194,7 @@
                   :disabled="swipeDisabled"
                   :is-dual-column="isDualColumnMode"
                 />
-              </div>
+              </DeferredListItem>
             </template>
           </draggable>
         </div>
@@ -244,10 +251,13 @@
             @start="handleDragStart(collectionShareData)"
             @end="handleDragEnd"
           >
-            <template #item="{ element }">
-              <div
+            <template #item="{ element, index }">
+              <DeferredListItem
                 :key="getShareSelectionKey(element)"
                 class="draggable-item"
+                :index="index"
+                :item="element"
+                :dual="isDualColumnMode"
               >
                 <div
                   v-if="isSelectionMode"
@@ -274,7 +284,7 @@
                   :disabled="swipeDisabled"
                   :is-dual-column="isDualColumnMode"
                 />
-              </div>
+              </DeferredListItem>
             </template>
           </draggable>
         </div>
@@ -327,10 +337,13 @@
             @start="handleDragStart(fileShareData)"
             @end="handleDragEnd"
           >
-            <template #item="{ element }">
-              <div
+            <template #item="{ element, index }">
+              <DeferredListItem
                 :key="getShareSelectionKey(element)"
                 class="draggable-item"
+                :index="index"
+                :item="element"
+                :dual="isDualColumnMode"
               >
                 <div
                   v-if="isSelectionMode"
@@ -357,7 +370,7 @@
                   :disabled="swipeDisabled"
                   :is-dual-column="isDualColumnMode"
                 />
-              </div>
+              </DeferredListItem>
             </template>
           </draggable>
         </div>
@@ -448,13 +461,14 @@
 </template>
 
 <script lang="ts" setup>
+import DeferredListItem from "@/components/DeferredListItem.vue";
 import { storeToRefs } from "pinia";
 import { computed, onMounted, ref, toRaw, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import draggable from "vuedraggable";
 import ShareListItem from "@/components/ShareListItem.vue";
-import TagManagerPopup from "@/components/TagManagerPopup.vue";
+import TagManagerPopup from "@/components/LazyTagManagerPopup.vue";
 import { useShareApi } from "@/api/share";
 import { useBackend } from "@/hooks/useBackend";
 import { useFilteredDraggableList } from "@/hooks/useFilteredDraggableList";
@@ -604,14 +618,14 @@ const selectedShareKeys = ref<string[]>([]);
 const isDeletingSelectedShares = ref(false);
 useListViewModeSelectionLock(isSelectionMode);
 
-const subShareDataCount = computed(() => subShareData.value.filter(shouldShowShare).length);
-const collectionShareDataCount = computed(() => collectionShareData.value.filter(shouldShowShare).length);
-const fileShareDataCount = computed(() => fileShareData.value.filter(shouldShowShare).length);
+const subShareDataCount = computed(() => filteredSubShareData.value.length);
+const collectionShareDataCount = computed(() => filteredCollectionShareData.value.length);
+const fileShareDataCount = computed(() => filteredFileShareData.value.length);
 const allShareData = computed(() => [
-  ...subShareData.value,
-  ...collectionShareData.value,
-  ...fileShareData.value,
-].filter((item) => shouldShowShare(item)));
+  ...filteredSubShareData.value,
+  ...filteredCollectionShareData.value,
+  ...filteredFileShareData.value,
+]);
 const selectedShareKeySet = computed(() => new Set(selectedShareKeys.value));
 const selectedShares = computed(() =>
   allShareData.value.filter((item) =>
@@ -638,12 +652,12 @@ function getShareSelectionKey(item: Share) {
 }
 
 function getVisibleSharesByType(type: ShareGroupKey) {
-  const sharesByType: Record<ShareGroupKey, Share[]> = {
-    sub: subShareData.value,
-    col: collectionShareData.value,
-    file: fileShareData.value,
+  const sharesByType = {
+    sub: filteredSubShareData,
+    col: filteredCollectionShareData,
+    file: filteredFileShareData,
   };
-  return sharesByType[type].filter((item) => shouldShowShare(item));
+  return sharesByType[type].value;
 }
 
 function getVisibleShareKeysByType(type: ShareGroupKey) {
@@ -754,20 +768,19 @@ function selectExpiredShares() {
 }
 
 watch(
-  () => shares.value,
-  (val) => {
-    const groupedShares = groupSharesByType(val);
-    subShareData.value = [...groupedShares.sub];
-    collectionShareData.value = [...groupedShares.col];
-    fileShareData.value = [...groupedShares.file];
+  () => groupSharesByType(shares.value),
+  (groupedShares) => {
+    subShareData.value = groupedShares.sub;
+    collectionShareData.value = groupedShares.col;
+    fileShareData.value = groupedShares.file;
   },
-  { immediate: true, deep: true }
+  { immediate: true }
 );
 
 watch(
-  allShareData,
+  () => allShareData.value.map(getShareSelectionKey),
   (val) => {
-    const validKeys = new Set(val.map((item) => getShareSelectionKey(item)));
+    const validKeys = new Set(val);
     selectedShareKeys.value = selectedShareKeys.value.filter((item) =>
       validKeys.has(item),
     );
@@ -775,7 +788,7 @@ watch(
       exitSelectionMode();
     }
   },
-  { immediate: true, deep: true },
+  { immediate: true },
 );
 
 const sortFailed = ref(false);

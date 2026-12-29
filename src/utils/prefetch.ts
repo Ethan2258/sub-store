@@ -14,15 +14,26 @@ const tabPages = [
 const START_DELAY_MS = 1500;
 
 export const prefetchTabPages = () => {
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  if (connection?.saveData) return;
+  const connection = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+  }).connection;
 
-  const load = () => tabPages.forEach((page) => page().catch(() => {}));
-  window.setTimeout(() => {
+  // Spread module evaluation across idle periods. A direct navigation still
+  // imports its page immediately, even if a previous prefetch failed.
+  const schedule = (index: number) => {
+    if (index >= tabPages.length || document.hidden || connection?.saveData
+      || ['slow-2g', '2g'].includes(connection?.effectiveType)) return;
+
+    const load = async () => {
+      if (document.hidden) return;
+      await tabPages[index]().catch(() => {});
+      schedule(index + 1);
+    };
     if (typeof window.requestIdleCallback === 'function') {
       window.requestIdleCallback(load, { timeout: 3000 });
     } else {
-      load();
+      window.setTimeout(load, 100);
     }
-  }, START_DELAY_MS);
+  };
+  window.setTimeout(() => schedule(0), START_DELAY_MS);
 };

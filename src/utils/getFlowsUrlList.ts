@@ -1,43 +1,38 @@
-export const getFlowsUrlList = (subs: Sub[]): string[][] => {
-  const nameList = [];
-  const urlList = [];
+export type FlowUrlItem = [url: string, name: string, noFlow?: boolean, hideExpire?: boolean, showRemaining?: boolean];
 
-  subs.forEach(sub => {
-    if (sub.noFlow) return;
-
-    const localOnly = sub.source === 'local' && !['localFirst', 'remoteFirst'].includes(sub.mergeSources)
-    if (sub.url && !localOnly && !urlList.includes(sub.url)) {
-      urlList.push(sub.url);
-      nameList.push([sub.url, sub.name]);
-    } else if (sub.subUserinfo && !urlList.includes(sub.name)) {
-      urlList.push(sub.name);
-      nameList.push([sub.name, sub.name]);
-    }
-  });
-  return nameList.map(([raw, name]) => {
-    let url = `${raw}`
-      .split(/[\r\n]+/)
-      .map((i) => i.trim())
-      .filter((i) => i.length)?.[0] || ''
-    let $arguments = {} as any;
-    const rawArgs = url.split('#');
-    url = url.split('#')[0];
-    if (rawArgs.length > 1) {
+const getFlowArguments = (raw: string) => {
+  if (typeof raw !== 'string' || !raw.includes('#')) return;
+  const firstLine = raw.split(/[\r\n]+/).find(line => line.trim())?.trim();
+  const fragment = firstLine?.split('#', 2)[1];
+  if (!fragment) return;
+  try {
+    return JSON.parse(decodeURIComponent(fragment));
+  } catch {
+    // Legacy key=value arguments can contain an unescaped percent sign.
+    const args = Object.create(null);
+    for (const pair of fragment.split('&')) {
+      const [key, value] = pair.split('=', 2);
       try {
-          // 支持 `#${encodeURIComponent(JSON.stringify({arg1: "1"}))}`
-          $arguments = JSON.parse(decodeURIComponent(rawArgs[1]));
-      } catch (e) {
-          for (const pair of rawArgs[1].split('&')) {
-              const key = pair.split('=')[0];
-              const value = pair.split('=')[1];
-              // 部分兼容之前的逻辑 const value = pair.split('=')[1] || true;
-              $arguments[key] =
-                  value == null || value === ''
-                      ? true
-                      : decodeURIComponent(value);
-          }
+        args[key] = value ? decodeURIComponent(value) : true;
+      } catch {
+        args[key] = value;
       }
     }
-    return [raw, name, $arguments?.noFlow, $arguments?.hideExpire, $arguments?.showRemaining];
-  });
+    return args;
+  }
+};
+
+export const getFlowsUrlList = (subs: Sub[]): FlowUrlItem[] => {
+  const items: FlowUrlItem[] = [];
+  const seen = new Set<string>();
+  for (const sub of subs) {
+    if (sub.noFlow) continue;
+    const localOnly = sub.source === 'local' && !['localFirst', 'remoteFirst'].includes(sub.mergeSources);
+    const key = sub.url && !localOnly && !seen.has(sub.url) ? sub.url : sub.subUserinfo && sub.name;
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const args = getFlowArguments(key);
+    items.push([key, sub.name, args?.noFlow, args?.hideExpire, args?.showRemaining]);
+  }
+  return items;
 };

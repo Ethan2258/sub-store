@@ -1,0 +1,252 @@
+import assert from 'node:assert/strict';
+import { after, afterEach, beforeEach, test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { createPinia, setActivePinia } from 'pinia';
+import { createServer } from 'vite';
+
+const storage = new Map();
+const cacheKey = 'subFlowCache:v1';
+let writes = 0;
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: {
+    get length() { return storage.size; },
+    getItem: key => storage.get(key) ?? null,
+    setItem(key, value) {
+      storage.set(key, value);
+      if (key === cacheKey) writes++;
+    },
+    removeItem: key => storage.delete(key),
+  },
+});
+globalThis.window = Object.assign(new EventTarget(), { location: { pathname: '/subs' } });
+
+// Exercise the real request queue and Pinia actions with an in-memory backend.
+const server = await createServer({
+  configFile: false,
+  ssr: { noExternal: ['@nutui/nutui'] },
+  optimizeDeps: { noDiscovery: true },
+  resolve: { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } },
+  server: { middlewareMode: true, hmr: false },
+  plugins: [{
+    name: 'flow-test',
+    enforce: 'pre',
+    resolveId(id) {
+      if (id === '@nutui/nutui') return '\0test-nutui';
+    },
+    load(id) {
+      if (id === '\0test-nutui') return 'export const Toast = () => {}';
+      if (id.endsWith('/src/store/appNotify.ts')) return 'export const useAppNotifyStore = () => ({ showNotify() {} })';
+      if (id.endsWith('/src/hooks/useHostAPI.ts')) return 'export const getHostAPIUrl = () => "https://example.invalid"';
+    },
+  }],
+});
+after(() => server.close());
+const { getFlowsUrlList } = await server.ssrLoadModule('/src/utils/getFlowsUrlList.ts');
+const { useSubsStore } = await server.ssrLoadModule('/src/store/subs.ts');
+const { useGlobalStore } = await server.ssrLoadModule('/src/store/global.ts');
+const { initStores } = await server.ssrLoadModule('/src/utils/initApp.ts');
+const { default: api } = await server.ssrLoadModule('/src/api/index.ts');
+const { installFlowCache } = await server.ssrLoadModule('/src/utils/flowCache.ts');
+
+setActivePinia(createPinia());
+const store = useSubsStore();
+installFlowCache(store);
+const sub = name => ({ name, source: 'remote', url: 'https://example.invalid/' + name });
+const success = data => ({ data: { status: 'success', data } });
+const usage = download => ({ usage: { upload: 1, download }, total: 100 });
+const pageHide = () => window.dispatchEvent(new Event('pagehide'));
+
+beforeEach(t => {
+  t.mock.method(console, 'log', () => {});
+  storage.clear();
+  storage.set('backendConfigured', 'true');
+  writes = 0;
+  store.$reset();
+});
+afterEach(() => {
+  store.cancelFetchFlows();
+  pageHide();
+});
+
+test('flow keys preserve order, URL deduplication, local fallback and first-line flags', () => {
+  const remote = { ...sub('A'), url: '\n https://example.invalid/#hideExpire&showRemaining\nignored#noFlow' };
+  const local = { ...sub('C'), source: 'local', subUserinfo: 'info' };
+  const mixed = { ...local, name: 'D', url: 'mixed#%7B%22noFlow%22%3Atrue%7D', mergeSources: 'remoteFirst' };
+  assert.deepEqual(getFlowsUrlList([
+    remote, { ...remote, name: 'B' }, local, mixed, { ...sub('E'), noFlow: true },
+  ]), [
+    [remote.url, 'A', undefined, true, true],
+    ['C', 'C', undefined, undefined, undefined],
+    [mixed.url, 'D', true, undefined, undefined],
+  ]);
+});
+
+test('name index preserves first match and follows edits and reordering', () => {
+  store.subs = [sub('A'), sub('A')];
+  const [first, second] = store.subs;
+  assert.equal(store.getOneSub('A'), first);
+  store.subs.reverse();
+  assert.equal(store.getOneSub('A'), second);
+  second.name = 'B';
+  assert.equal(store.getOneSub('A'), first);
+  assert.equal(store.getOneSub('B'), second);
+});
+
+test('cache batches writes, keeps only usage figures and refreshes non-expired entries', async () => {
+  const calls = [];
+  api.defaults.adapter = async ({ url }) => {
+    calls.push(url);
+    return success({ ...usage(20), appUrl: 'private', planName: 'private', expires: 1000 });
+  };
+  store.subs = Array.from({ length: 100 }, (_, i) => sub(String(i)));
+  await store.fetchFlows();
+  assert.equal(writes, 0);
+  pageHide();
+  assert.equal(writes, 1);
+  assert.doesNotMatch(storage.get(cacheKey), /private|example\.invalid/);
+  const cache = JSON.parse(storage.get(cacheKey));
+  assert.equal(Object.keys(cache).length, 100);
+  cache['1'].at -= 8 * 86400000;
+  storage.set(cacheKey, JSON.stringify(cache));
+
+  store.flows = {};
+  store.subs = [sub('0'), sub('1')];
+  assert.equal(store.flows[sub('0').url].cached, true);
+  assert.equal(store.flows[sub('0').url].data.expires, 1000);
+  assert.equal(store.flows[sub('1').url], undefined);
+  calls.length = 0;
+  await store.fetchFlows(undefined, { missingOnly: true });
+  await store.fetchFlows(undefined, { missingOnly: true });
+  assert.deepEqual(calls, ['/api/sub/flow/0', '/api/sub/flow/1']);
+});
+
+test('clearing frontend data before pagehide also discards pending writes', async () => {
+  api.defaults.adapter = async () => success(usage(10));
+  await store.fetchFlows([sub('A')]);
+  storage.clear();
+  pageHide();
+  assert.equal(storage.size, 0);
+});
+
+test('one slot prioritizes a targeted refresh and skips its stale pending copy', async () => {
+  storage.set('concurrency', '1');
+  const calls = [];
+  const gate = Promise.withResolvers();
+  api.defaults.adapter = async ({ url }) => {
+    calls.push(url);
+    if (calls.length === 1) await gate.promise;
+    return success(usage(calls.length));
+  };
+  store.subs = ['A', 'B', 'C'].map(sub);
+  const all = store.fetchFlows();
+  await setImmediate();
+  const targeted = store.fetchFlows([sub('C')]);
+  await setImmediate();
+  assert.deepEqual(calls, ['/api/sub/flow/A']);
+  gate.resolve();
+  await Promise.all([all, targeted]);
+  assert.deepEqual(calls, ['/api/sub/flow/A', '/api/sub/flow/C', '/api/sub/flow/B']);
+});
+
+test('cancelling a batch stops queued work and ignores late responses', async () => {
+  const gate = Promise.withResolvers();
+  const calls = [];
+  api.defaults.adapter = async ({ signal }) => {
+    calls.push(signal);
+    await gate.promise;
+    return success(usage(1));
+  };
+  store.subs = Array.from({ length: 1000 }, (_, i) => sub(String(i)));
+  const batch = store.fetchFlows();
+  await setImmediate();
+  store.cancelFetchFlows();
+  gate.resolve();
+  await batch;
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every(signal => signal.aborted));
+  assert.deepEqual(store.flows, {});
+});
+
+test('traffic starts before slow file lists finish and does not block settings or loading state', async () => {
+  const calls = [];
+  const files = Promise.withResolvers();
+  const flows = Promise.withResolvers();
+  api.defaults.adapter = async ({ url }) => {
+    calls.push(url);
+    if (url === '/api/utils/env') return success({ backend: 'test' });
+    if (url === '/api/settings') return success({ appearanceSetting: { isSimpleMode: true } });
+    if (url === '/api/subs') return success(['A', 'B', 'C', 'D'].map(sub));
+    if (url === '/api/wholeFiles') await files.promise;
+    if (url.startsWith('/api/sub/flow/')) {
+      await flows.promise;
+      return success(usage(1));
+    }
+    return success([]);
+  };
+  const init = initStores(false, true, false);
+  await setImmediate();
+  try {
+    assert.ok(calls.includes('/api/settings') && calls.includes('/api/artifacts'));
+    assert.ok(calls.includes('/api/sub/flow/A'));
+    assert.equal(useGlobalStore().isLoading, true);
+    files.resolve();
+    await setImmediate();
+    assert.equal(useGlobalStore().isLoading, false);
+    assert.equal(useGlobalStore().fetchResult, true);
+  } finally {
+    files.resolve();
+    flows.resolve();
+    await init;
+  }
+});
+
+test('superseding initialization aborts both unfinished lists and early traffic requests', async () => {
+  let generation = 'old';
+  const stale = [];
+  const gate = Promise.withResolvers();
+  api.defaults.adapter = async ({ url, signal }) => {
+    const name = generation;
+    if (url === '/api/utils/env') return success({ backend: 'test' });
+    if (url === '/api/settings') return success({ appearanceSetting: { isSimpleMode: true } });
+    if (url === '/api/subs') return success([sub(name)]);
+    if (name === 'old' && (url === '/api/wholeFiles' || url === '/api/sub/flow/old')) {
+      stale.push(signal);
+      await gate.promise;
+    }
+    if (url === '/api/wholeFiles') return success([{ name }]);
+    if (url.startsWith('/api/sub/flow/')) return success(usage(20));
+    return success([]);
+  };
+
+  const old = initStores(false, true, false);
+  await setImmediate();
+  generation = 'new';
+  const current = initStores(false, true, false);
+  gate.resolve();
+  await Promise.all([old, current]);
+  assert.equal(stale.length, 2);
+  assert.ok(stale.every(signal => signal.aborted));
+  assert.equal(store.files[0].name, 'new');
+  assert.deepEqual(Object.keys(store.flows), [sub('new').url]);
+});
+
+test('failed subscriptions leave other list results available without querying stale traffic', async () => {
+  const calls = [];
+  store.subs = [sub('old')];
+  api.defaults.adapter = async ({ url }) => {
+    calls.push(url);
+    if (url === '/api/utils/env') return success({ backend: 'test' });
+    if (url === '/api/settings') return success({ appearanceSetting: { isSimpleMode: true } });
+    if (url === '/api/subs') return { data: { status: 'failed' } };
+    if (url === '/api/collections') return success([{ name: 'collection' }]);
+    return success([]);
+  };
+  await initStores(false, true, false);
+  assert.equal(store.collections[0].name, 'collection');
+  assert.equal(calls.some(url => url.startsWith('/api/sub/flow/')), false);
+  assert.equal(await store.fetchSubsData(), false);
+  api.defaults.adapter = async () => success([]);
+  assert.equal(await store.fetchSubsData(), true);
+});

@@ -16,6 +16,7 @@
     :close-on-click-overlay="!isSubmitting"
     round
     @close="handleClose"
+    @closed="!visible && emit('closed')"
   >
     <div class="tag-manager-shell">
       <div class="popup-header">
@@ -559,6 +560,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: "update:visible", value: boolean): void;
+  (e: "closed"): void;
   (e: "mutated", event: TagMutationEvent): void;
 }>();
 

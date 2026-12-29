@@ -4,23 +4,23 @@
 import { nextTick } from 'vue';
 import type { RouteLocationNormalized, Router } from 'vue-router';
 
-// Animates route changes with the View Transitions API. Switching tabs fades
-// the page; opening a page slides it in from the right and going back slides
-// it out. The nav bar, tab bar and side bar keep their place (see motion.scss).
+// Tabs fade the live content. Detail pages slide in and out with the View
+// Transitions API, keeping the navigation bars in place (see motion.scss).
 // Browsers without the API, and users who ask for reduced motion, get the
 // instant change they had before.
 
 export type PageTransitionDirection = 'fade' | 'forward' | 'back';
 
-type ViewTransitionLike = { finished: Promise<void> };
+type ViewTransitionLike = { ready?: Promise<void>; finished: Promise<void> };
 type StartViewTransition = (update: () => Promise<void>) => ViewTransitionLike;
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 let running = 0;
+let tabFade: Animation | undefined;
 
 /** True while a page transition animates, so other entrance effects can wait. */
-export const isPageTransitionRunning = () => running > 0;
+export const isPageTransitionRunning = () => running > 0 || tabFade?.playState === 'running';
 
 const isTabRoute = (route: RouteLocationNormalized) => route.meta?.needTabBar === true;
 
@@ -61,7 +61,8 @@ export const installPageTransitions = (router: Router) => {
   const root = document.documentElement;
   let pendingPop: PopInfo | null = null;
   let currentPosition = getHistoryPosition();
-  let finishUpdate: (() => void) | null = null;
+  let pendingUpdate: { to: RouteLocationNormalized; finish: () => void } | undefined;
+  let pendingTab: RouteLocationNormalized | undefined;
 
   // Registered in the capture phase so it runs before vue-router reacts to the
   // same event and starts the navigation.
@@ -77,15 +78,14 @@ export const installPageTransitions = (router: Router) => {
     true,
   );
 
-  const finish = () => {
-    const done = finishUpdate;
-    finishUpdate = null;
-    done?.();
-  };
-
   router.beforeResolve((to, from) => {
     const pop = pendingPop;
     pendingPop = null;
+    // A new navigation may supersede one still waiting for its first snapshot.
+    pendingUpdate?.finish();
+    pendingTab = undefined;
+    tabFade?.cancel();
+    tabFade = undefined;
 
     if (
       reducedMotion.matches
@@ -97,19 +97,24 @@ export const installPageTransitions = (router: Router) => {
       return true;
     }
 
-    // A navigation that starts while the previous one is still updating
-    // replaces it; release the earlier update so it does not wait for nothing.
-    finish();
-
     const direction = getDirection(to, from, pop, currentPosition);
+    if (direction === 'fade') {
+      pendingTab = to;
+      return true;
+    }
 
     return new Promise<boolean>((resolve) => {
-      let resolved = false;
-      const proceed = () => {
-        if (resolved) return;
-        resolved = true;
-        resolve(true);
+      let endCapture: (() => void) | undefined;
+      const finish = () => {
+        if (pendingUpdate?.finish !== finish) return;
+        pendingUpdate = undefined;
+        window.clearTimeout(timeout);
+        if (endCapture) endCapture();
+        else resolve(true);
       };
+      pendingUpdate = { to, finish };
+      // Allow navigation even when the browser never invokes the update.
+      let timeout = window.setTimeout(finish, 500);
 
       const settle = () => {
         running -= 1;
@@ -120,41 +125,55 @@ export const installPageTransitions = (router: Router) => {
       running += 1;
 
       try {
-        startViewTransition(
+        const transition = startViewTransition(
           () => new Promise<void>((done) => {
             // The navigation already went ahead without waiting (see below).
-            if (resolved) {
+            if (pendingUpdate?.finish !== finish) {
               done();
               return;
             }
-            finishUpdate = done;
-            proceed();
+            endCapture = done;
+            window.clearTimeout(timeout);
             // Never keep the page frozen if the navigation does not complete.
-            window.setTimeout(done, 1500);
+            timeout = window.setTimeout(finish, 1500);
+            resolve(true);
           }),
-        ).finished.finally(settle);
+        );
+        // Superseded transitions reject ready even though navigation succeeds.
+        transition.ready?.catch(() => {});
+        transition.finished.then(settle, settle);
       } catch {
         settle();
-        proceed();
-        return;
+        finish();
       }
-
-      // The browser calls the update callback even when it skips the
-      // animation; this only guards against it never getting to that.
-      window.setTimeout(proceed, 500);
     });
   });
 
-  router.afterEach(async () => {
+  router.afterEach(async (to, _, failure) => {
     pendingPop = null;
     currentPosition = getHistoryPosition() ?? currentPosition;
-    if (!finishUpdate) return;
+    if (pendingTab === to) {
+      pendingTab = undefined;
+      // The layout survives tab switches. Fade it without a full-page snapshot
+      // that would swallow subsequent taps and scrolling until the fade ends.
+      if (!failure) {
+        tabFade = document.querySelector('.app-layout-wrapper')?.animate?.(
+          [{ opacity: 0.45 }, { opacity: 1 }],
+          { duration: 180, easing: 'ease-out' },
+        );
+      }
+      return;
+    }
+    const update = pendingUpdate;
+    if (update?.to !== to) return;
 
     // The router's own afterEach restores the scroll position after the next
     // tick; let that run first so the new page is captured where it will stay.
     await nextTick();
-    finish();
+    update.finish();
   });
 
-  router.onError(finish);
+  router.onError((_, to) => {
+    if (pendingUpdate?.to === to) pendingUpdate.finish();
+  });
 };

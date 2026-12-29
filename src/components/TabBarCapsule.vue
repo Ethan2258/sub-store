@@ -41,6 +41,8 @@ const isReady = ref(false);
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let resizeObserver: ResizeObserver | undefined;
+let stretchAnimation: Animation | undefined;
+let readyFrame: number;
 
 const getItems = () => {
   const bar = capsule.value?.parentElement;
@@ -63,17 +65,18 @@ const place = () => {
 };
 
 const stretch = (distance: number) => {
+  stretchAnimation?.cancel();
   if (!glass.value || typeof glass.value.animate !== 'function' || reducedMotion.matches) return;
   // Longer jumps stretch a little more.
   const amount = Math.min(0.3, 0.08 + Math.abs(distance) / 600);
-  glass.value.animate(
+  stretchAnimation = glass.value.animate(
     [
       { transform: 'scale(1, 1)' },
       { transform: `scale(${1 + amount}, ${1 - amount / 3})`, offset: 0.35 },
       { transform: `scale(${1 - amount / 5}, ${1 + amount / 8})`, offset: 0.72 },
       { transform: 'scale(1, 1)' },
     ],
-    { duration: 560, easing: 'ease-out' },
+    { duration: 360, easing: 'ease-out' },
   );
 };
 
@@ -92,10 +95,13 @@ watch(
 
 onMounted(async () => {
   await nextTick();
+  if (!capsule.value) return;
   place();
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    isReady.value = true;
-  }));
+  readyFrame = requestAnimationFrame(() => {
+    readyFrame = requestAnimationFrame(() => {
+      isReady.value = true;
+    });
+  });
 
   // Tabs can be shown or hidden in settings and the bar resizes with the
   // window; both move the active tab.
@@ -108,6 +114,8 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  cancelAnimationFrame(readyFrame);
+  stretchAnimation?.cancel();
   resizeObserver?.disconnect();
   window.removeEventListener('resize', place);
 });
@@ -125,7 +133,7 @@ onBeforeUnmount(() => {
   &.is-ready {
     // A slight overshoot so the capsule settles like a spring.
     transition:
-      transform 540ms cubic-bezier(0.3, 1.3, 0.45, 1),
+      transform 360ms cubic-bezier(0.3, 1.3, 0.45, 1),
       opacity 200ms ease;
   }
 

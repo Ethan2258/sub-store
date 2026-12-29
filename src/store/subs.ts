@@ -3,8 +3,9 @@ import { useFilesApi } from '@/api/files';
 import { useShareApi } from '@/api/share';
 import i18n from '@/locales';
 import { useAppNotifyStore } from '@/store/appNotify';
-import { getFlowsUrlList } from '@/utils/getFlowsUrlList';
-import { isAbortError, runFrontendRequestTask } from '@/utils/requestConcurrency';
+import { cacheFlow } from '@/utils/flowCache';
+import { getFlowsUrlList, type FlowUrlItem } from '@/utils/getFlowsUrlList';
+import { getFrontendRequestConcurrency, isAbortError, runFrontendRequestTask } from '@/utils/requestConcurrency';
 import { isShareExpirationMode, isShareExpirationUnit } from '@/utils/share';
 import { normalizeItemTags, normalizeTagArray } from '@/utils/shareTags';
 import { defineStore } from 'pinia';
@@ -14,50 +15,19 @@ const subsApi = useSubsApi();
 const filesApi = useFilesApi();
 const shareApi = useShareApi();
 
-const fetchFlowsAbortControllers = new Set<AbortController>();
-const fetchFlowAbortControllers = new Map<string, AbortController>();
-const latestFlowRequestVersions = new Map<string, number>();
-let flowRequestSequence = 0;
+// Reserve each key before starting the workers. A targeted refresh can then
+// supersede a background request even if it hasn't reached the queue yet.
+type FlowRequest = { item: FlowUrlItem; controller?: AbortController };
+const latestFlowRequests = new Map<string, FlowRequest>();
 
-const canFetchFlowsForCurrentPage = () => window.location.pathname === '/subs';
-
-const createFlowRequestState = (flowKey: string, parentSignal: AbortSignal) => {
-  fetchFlowAbortControllers.get(flowKey)?.abort();
-
-  const version = ++flowRequestSequence;
-  const abortController = new AbortController();
-  const abortCurrentFlow = () => abortController.abort();
-
-  fetchFlowAbortControllers.set(flowKey, abortController);
-  latestFlowRequestVersions.set(flowKey, version);
-
-  if (parentSignal.aborted) {
-    abortController.abort();
-  } else {
-    parentSignal.addEventListener('abort', abortCurrentFlow, { once: true });
+// Pinia caches the getter until a list or a name changes. Keep the same first
+// match as Array.find when resolving references from collections and files.
+const indexByName = <T extends { name: string }>(items: T[]) => {
+  const index = new Map<string, T>();
+  for (const item of items) {
+    if (!index.has(item.name)) index.set(item.name, item);
   }
-
-  return {
-    signal: abortController.signal,
-    version,
-    clear: () => {
-      parentSignal.removeEventListener('abort', abortCurrentFlow);
-      if (fetchFlowAbortControllers.get(flowKey) === abortController) {
-        fetchFlowAbortControllers.delete(flowKey);
-      }
-      clearFlowRequestVersion(flowKey, version);
-    },
-  };
-};
-
-const isLatestFlowRequest = (flowKey: string, version: number, signal?: AbortSignal) => {
-  return !signal?.aborted && latestFlowRequestVersions.get(flowKey) === version;
-};
-
-const clearFlowRequestVersion = (flowKey: string, version: number) => {
-  if (latestFlowRequestVersions.get(flowKey) === version) {
-    latestFlowRequestVersions.delete(flowKey);
-  }
+  return (name: string) => index.get(name);
 };
 
 type FetchFlowsOptions = {
@@ -258,19 +228,10 @@ export const useSubsStore = defineStore('subsStore', {
   getters: {
     hasSubs: ({ subs }): boolean => subs.length > 0,
     hasCollections: ({ collections }): boolean => collections.length > 0,
-    getOneSub:
-      ({ subs }): GetOne<Sub> =>
-      (name: string) =>
-        subs.find(sub => sub.name === name),
-    getOneCollection:
-      ({ collections }): GetOne<Collection> =>
-      (name: string): Collection =>
-        collections.find(collection => collection.name === name),
+    getOneSub: ({ subs }): GetOne<Sub> => indexByName(subs),
+    getOneCollection: ({ collections }): GetOne<Collection> => indexByName(collections),
     hasFiles: ({ files }): boolean => files.length > 0,
-    getOneFile:
-      ({ files }): GetOne<any> =>
-      (name: string) =>
-        files.find(file => file.name === name),
+    getOneFile: ({ files }): GetOne<any> => indexByName(files),
     hasShares: ({ shares }): boolean => shares.length > 0,
     getOneShare:
       ({ shares }): GetOne<Share> =>
@@ -278,14 +239,17 @@ export const useSubsStore = defineStore('subsStore', {
         shares.find(share => share.token === token),
   },
   actions: {
-    async fetchSubsData() {
-      const results = await Promise.allSettled([
-        runFrontendRequestTask(async () => {
-          const res = await subsApi.getSubs();
-          if (res?.data?.status !== 'success' || !Array.isArray(res.data.data)) return false;
-          this.subs = res.data.data.map(normalizeItemTags);
-          return true;
-        }, 'subs.getSubs'),
+    // Startup can begin loading traffic while larger file lists are still in flight.
+    // Other callers still await all four lists via fetchSubsData.
+    startListRequests() {
+      const subscriptions = runFrontendRequestTask(async () => {
+        const res = await subsApi.getSubs();
+        if (res?.data?.status !== 'success' || !Array.isArray(res.data.data)) return false;
+        this.subs = res.data.data.map(normalizeItemTags);
+        return true;
+      }, 'subs.getSubs').catch(() => false);
+      const all = Promise.allSettled([
+        subscriptions,
         runFrontendRequestTask(async () => {
           const res = await subsApi.getCollections();
           if (res?.data?.status !== 'success' || !Array.isArray(res.data.data)) return false;
@@ -304,8 +268,11 @@ export const useSubsStore = defineStore('subsStore', {
           this.shares = res.data.data.map(normalizeShare);
           return true;
         }, 'share.getShares'),
-      ]);
-      return results.every((result) => result.status === 'fulfilled' && result.value);
+      ]).then(results => results.every(result => result.status === 'fulfilled' && result.value));
+      return { subscriptions, all };
+    },
+    fetchSubsData() {
+      return this.startListRequests().all;
     },
     setOneData(type: string, name: string, data: any) {
       const index = this[type].findIndex(item => item.name === name);
@@ -331,148 +298,70 @@ export const useSubsStore = defineStore('subsStore', {
       }
     },
     cancelFetchFlows() {
-      if (
-        fetchFlowsAbortControllers.size === 0
-        && fetchFlowAbortControllers.size === 0
-        && latestFlowRequestVersions.size === 0
-      ) return;
-
-      fetchFlowsAbortControllers.forEach(controller => controller.abort());
-      fetchFlowsAbortControllers.clear();
-      fetchFlowAbortControllers.forEach(controller => controller.abort());
-      fetchFlowAbortControllers.clear();
-      latestFlowRequestVersions.clear();
-      console.log('[frontend-request-concurrency] cancel fetchFlows');
+      for (const request of latestFlowRequests.values()) request.controller?.abort();
+      latestFlowRequests.clear();
     },
     async fetchFlows(sub?: Sub[], options: FetchFlowsOptions = {}) {
-      type FlowUrlItem = [string, string, boolean, boolean, boolean];
-      if (!canFetchFlowsForCurrentPage()) {
+      if (window.location.pathname !== '/subs') {
         this.cancelFetchFlows();
-        console.log('[frontend-request-concurrency] skip fetchFlows outside /subs');
         return;
       }
 
-      const isTargetedFetch = Boolean(sub);
       const {
-        cancelPrevious = !isTargetedFetch,
         missingOnly = false,
-        priority = isTargetedFetch ? 100 : 0,
+        cancelPrevious = !sub && !missingOnly,
+        priority = sub ? 100 : -1,
       } = options;
+      if (cancelPrevious) this.cancelFetchFlows();
 
-      if (cancelPrevious) {
-        this.cancelFetchFlows();
+      const requests: FlowRequest[] = [];
+      for (const item of getFlowsUrlList(sub || this.subs)) {
+        const [url, name, noFlow] = item;
+        const previous = latestFlowRequests.get(url);
+        if (missingOnly && (previous || (url in this.flows && !(this.flows[url] as any).cached))) continue;
+        previous?.controller?.abort();
+        if (noFlow) {
+          latestFlowRequests.delete(url);
+          this.flows[url] = { status: 'noFlow' };
+          cacheFlow(name);
+          continue;
+        }
+        const request = { item };
+        latestFlowRequests.set(url, request);
+        requests.push(request);
       }
 
-      const abortController = new AbortController();
-      fetchFlowsAbortControllers.add(abortController);
-      const { signal } = abortController;
-
-      const asyncGetFlow = async (
-        [url, name, noFlow, hideExpire, showRemaining],
-        index,
-        requestVersion: number,
-        requestSignal: AbortSignal,
-        clearRequest: () => void,
-      ) => {
-        console.log(`[START] ${index} ${url}fetching flow`)
-        try {
-          if (!isLatestFlowRequest(url, requestVersion, requestSignal)) {
-            console.log(`[SKIP] ${index} ${url} stale flow`)
-            return;
-          }
-
-          if (noFlow) {
-            this.flows[url] = { status:'noFlow' };
-          } else {
-            const res = await subsApi.getFlow(name, requestSignal);
-            if (!isLatestFlowRequest(url, requestVersion, requestSignal)) {
-              console.log(`[SKIP] ${index} ${url} stale flow`)
-              return;
+      // Keep at most one task per slot in the shared queue. Thousands of
+      // subscriptions shouldn't need thousands of promises, abort controllers
+      // and listeners, or a scan of the entire backlog when a slot opens.
+      let next = 0;
+      const worker = async () => {
+        while (next < requests.length) {
+          const request = requests[next++];
+          const [url, name, , hideExpire, showRemaining] = request.item;
+          if (latestFlowRequests.get(url) !== request) continue;
+          request.controller = new AbortController();
+          const { signal } = request.controller;
+          try {
+            const res = await runFrontendRequestTask(
+              () => subsApi.getFlow(name, signal),
+              'subs.getFlow',
+              { priority, signal },
+            );
+            if (signal.aborted || latestFlowRequests.get(url) !== request) continue;
+            if (res?.data) {
+              this.flows[url] = { ...res.data, hideExpire, showRemaining };
+              cacheFlow(name, res.data);
             }
-
-            const data = res?.data;
-            if (data) {
-              this.flows[url] = {...data, hideExpire, showRemaining };
-            }
+          } catch (error) {
+            if (!signal.aborted && !isAbortError(error)) console.error('Error fetching flow', error);
+          } finally {
+            if (latestFlowRequests.get(url) === request) latestFlowRequests.delete(url);
           }
-        } catch (e) {
-          if (isAbortError(e) || requestSignal.aborted) {
-            throw e;
-          }
-        } finally {
-          clearRequest();
-          console.log(`[END] ${index} ${url} fetching flow`)
         }
       };
-      // const subs = sub || this.subs;
-      // getFlowsUrlList(subs).forEach(asyncGetFlow);
-      // 多次反复开启 容易爆内存 尝试分批请求 3/100ms
-      const flowsUrlList = (getFlowsUrlList(sub || this.subs) as FlowUrlItem[])
-        .filter(([url]) => !missingOnly || !(url in this.flows) || (this.flows[url] as any).cached);
-      // const processor = new TaskProcessor();
-      // await processor.runTasks({
-      //   tasks: flowsUrlList.map((item, index) => async() => {
-      //     await asyncGetFlow(item, index);
-      //   }),
-      //   concurrencyLimit: 3,
-      //   maxRetry: 1,
-      //   waitTime: 0,
-      // });
-
-      const flowTasks = [] as Array<{ label: string; signal: AbortSignal; task: () => Promise<void> }>;
-
-      flowsUrlList.forEach((item, index) => {
-        const [url, , noFlow] = item;
-        const requestState = createFlowRequestState(url, signal);
-        if (noFlow) {
-          if (isLatestFlowRequest(url, requestState.version, requestState.signal)) {
-            this.flows[url] = { status:'noFlow' };
-          }
-          requestState.clear();
-          return;
-        }
-        flowTasks.push({
-          label: `subs.getFlow:${item[1]}`,
-          signal: requestState.signal,
-          task: () => asyncGetFlow(
-            item,
-            index,
-            requestState.version,
-            requestState.signal,
-            requestState.clear,
-          ),
-        });
-      });
-
-      try {
-        await Promise.all(flowTasks.map(({ label, signal: flowSignal, task }) => (
-          runFrontendRequestTask(task, label, { priority, signal: flowSignal })
-            .catch((error) => {
-              if (!isAbortError(error) && !flowSignal.aborted) {
-                throw error;
-              }
-            })
-        )))
-      } catch (error) {
-        if (!isAbortError(error) && !signal.aborted) {
-          throw error;
-        }
-      } finally {
-        fetchFlowsAbortControllers.delete(abortController);
-      }
-  
-      // const batches = [];
-
-      // for (let i = 0; i < flowsUrlList.length; i += 4) {
-      //   const batch = flowsUrlList.slice(i, i + 4);
-      //   batches.push(batch);
-      // }
-
-      // for (const batch of batches) {
-      //   const promises = batch.map(asyncGetFlow);
-      //   await Promise.all(promises);
-      //   // await new Promise((resolve) => setTimeout(resolve, 150));
-      // }
+      const count = Math.min(requests.length, getFrontendRequestConcurrency());
+      await Promise.all(Array.from({ length: count }, worker));
     },
     async deleteSub(
       type: SubsType,

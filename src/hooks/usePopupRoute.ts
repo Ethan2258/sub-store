@@ -1,4 +1,3 @@
-import { useEventListener } from "@vueuse/core";
 import type { Ref } from "vue";
 import { watch } from "vue";
 
@@ -9,24 +8,19 @@ import {
 } from "@/utils/popupHistory";
 
 export const usePopupRoute = (popupController: Ref<boolean>) => {
-  const logsOverlayStore = useLogsOverlayStore();
+  // A list can contain hundreds of preview controls. Only an open preview
+  // needs a history listener. Vue runs the cleanup on close and unmount.
+  watch(popupController, (open, _, onCleanup) => {
+    if (!open) return;
+    const logsOverlayStore = useLogsOverlayStore();
+    pushPopupHistoryState();
 
-  // 监听打开弹窗，添加一条路由记录
-  watch(popupController, (newValue) => {
-    if (newValue) {
-      pushPopupHistoryState();
-    }
-  });
-
-  // 监听浏览器的 popstate 事件关闭弹窗
-  useEventListener(window, "popstate", (event) => {
-    if (!popupController.value) return;
-    if (logsOverlayStore.isOpen) return;
-
-    // 回退后若历史 state 仍处于弹窗层级（例如刚关闭的是叠加在弹窗之上的
-    // 日志 overlay），则保持弹窗打开，仅当真正退出弹窗 entry 时才关闭。
-    if (isPopupHistoryState((event as PopStateEvent).state ?? {})) return;
-
-    popupController.value = false;
+    const onPopState = (event: PopStateEvent) => {
+      // Going back from an overlaid log panel still leaves us in the preview.
+      if (logsOverlayStore.isOpen || isPopupHistoryState(event.state ?? {})) return;
+      popupController.value = false;
+    };
+    window.addEventListener("popstate", onPopState);
+    onCleanup(() => window.removeEventListener("popstate", onPopState));
   });
 };

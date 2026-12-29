@@ -92,6 +92,7 @@ const logRequestQueueState = (
   label: string,
   extra: Record<string, string | number> = {},
 ) => {
+  if (!import.meta.env.DEV) return;
   const extraText = Object.entries(extra)
     .map(([key, value]) => `${key}=${value}`)
     .join(' ');
@@ -197,6 +198,8 @@ export const runFrontendRequestTask = async <T>(
     if (waitTime > 0) {
       await wait(waitTime, options.signal);
     }
+    // The signal may have been aborted while a granted slot resumed.
+    throwIfAborted(options.signal);
     const result = await task();
     logRequestQueueState('success', requestId, label, {
       durationMs: Date.now() - startedAt,

@@ -1,8 +1,5 @@
 <template>
   <div
-    @touchstart="onTouchStart"
-    @touchmove="onTouchMove"
-    @touchend="onTouchEnd"
     style="overflow: hidden"
   >
     <Teleport to="body">
@@ -47,7 +44,11 @@
       </div>
     </Teleport>
 
-    <div class="subs-list-wrapper" :class="{ 'dual-column-mode': isDualColumnMode }">
+    <div class="subs-list-wrapper" :class="{
+      'dual-column-mode': isDualColumnMode,
+      'simple-list': appearanceSetting.isSimpleMode,
+      'show-remarks': appearanceSetting.isSimpleShowRemark,
+    }">
       <div
         v-if="artifacts.length > 0 && tags.length > 0"
         ref="radioWrapperRef"
@@ -146,18 +147,21 @@
               handle: 'div',
             }"
           >
-            <template #item="{ element }">
-              <div
+            <template #item="{ element, index }">
+              <DeferredListItem
                 :key="element.name"
                 class="draggable-itemsync"
+                :index="index"
+                :item="element"
+                :dual="isDualColumnMode"
               >
                 <ArtifactsListItem
-                  :name="element.name"
+                  :artifact="element"
                   @edit="onClickEdit"
                   :disabled="swipeDisabled"
                   :is-dual-column="isDualColumnMode"
                 />
-              </div>
+              </DeferredListItem>
             </template>
           </draggable>
         </div>
@@ -218,6 +222,7 @@
 </template>
 
 <script lang="ts" setup>
+import DeferredListItem from "@/components/DeferredListItem.vue";
 import ArtifactsListItem from "@/components/ArtifactsListItem.vue";
 import { useArtifactsStore } from "@/store/artifacts";
 import { storeToRefs } from "pinia";
@@ -240,7 +245,7 @@ import { listItemMatchesSearch, shouldSearchListRemark } from "@/utils/listSearc
 import { useRouter } from "vue-router";
 import { useSystemStore } from "@/store/system";
 import { useListSearchStore } from "@/store/listSearch";
-import TagManagerPopup from "@/components/TagManagerPopup.vue";
+import TagManagerPopup from "@/components/LazyTagManagerPopup.vue";
 import { useTagFilter } from "@/hooks/useTagFilter";
 
 const { env } = useBackend();
@@ -276,8 +281,6 @@ const tagManagerVisible = ref(false);
 const { showNotify } = useAppNotifyStore();
 const swipeDisabled = ref(false);
 const sortFailed = ref(false);
-const touchStartY = ref(null);
-const touchStartX = ref(null);
 const { t } = useI18n();
 const isNodeBackend = computed(() => env.value?.backend === "Node");
 const globalSyncCron = computed(() => {
@@ -298,27 +301,6 @@ const { tagBarRef: radioWrapperRef, tagBarHeight: radioWrapperHeight } = useTagB
   () => tags.value,
 ]);
 
-const onTouchStart = (event: TouchEvent) => {
-  touchStartY.value = Math.abs(event.touches[0].clientY);
-  touchStartX.value = Math.abs(event.touches[0].clientX);
-};
-
-const onTouchMove = (event: TouchEvent) => {
-  const deltaY = Math.abs(event.changedTouches[0].clientY - touchStartY.value);
-  const deltaX = Math.abs(event.changedTouches[0].clientX - touchStartX.value);
-
-  const isScrollingUp = deltaX > 2;
-  const isScrollingUps = deltaY < 10;
-
-  if (isScrollingUp && isScrollingUps) {
-    event.preventDefault();
-  }
-};
-
-const onTouchEnd = () => {
-  touchStartY.value = null;
-  touchStartX.value = null;
-};
 
 const uploadAllIsDisabled = computed(() => {
   return artifacts.value.length === 0;

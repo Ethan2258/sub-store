@@ -1,9 +1,6 @@
 <template>
   <div
     style="overflow: hidden"
-    @touchstart="onTouchStart"
-    @touchmove="onTouchMove"
-    @touchend="onTouchEnd"
   >
     <!-- 添加订阅弹窗 -->
     <!-- lock-scroll -->
@@ -104,7 +101,11 @@
 
     <!-- 页面内容 -->
     <!-- 有数据 -->
-    <div class="subs-list-wrapper" :class="{ 'dual-column-mode': isDualColumnMode }">
+    <div class="subs-list-wrapper" :class="{
+      'dual-column-mode': isDualColumnMode,
+      'simple-list': appearanceSetting.isSimpleMode,
+      'show-remarks': appearanceSetting.isSimpleShowRemark,
+    }">
       <!-- 首次加载订阅时的占位，样式在 index.html，与启动前的占位一致 -->
       <div v-if="isLoading && !hasSubs && !hasCollections" class="app-skeleton__list" aria-hidden="true">
         <div class="app-skeleton__chips"><i></i><i></i></div>
@@ -121,10 +122,10 @@
         <!-- </nut-radiogroup> -->
       </div>
       <div class="subs-list-container" :style="{ paddingTop: `${radioWrapperHeight}px` }">
-        <div v-if="filterdSubsCount > 0" class="subs-list-content">
+        <div v-if="filteredSubs.length > 0" class="subs-list-content">
           <div class="title-wrappers">
             <p class="list-title" @click="toggleFold('sub')">
-              <span class="list-title-text">{{ `${$t(`specificWord.singleSub`)  }(${filterdSubsCount})` }}</span>
+              <span class="list-title-text">{{ `${$t(`specificWord.singleSub`)  }(${filteredSubs.length})` }}</span>
               <nut-icon v-if="!isFold('sub')" name="rect-down" size="12px"></nut-icon>
               <nut-icon v-else name="rect-right" size="12px"></nut-icon>
             </p>
@@ -151,8 +152,14 @@
             @start="handleDragStart(subs)"
             @end="handleDragEnd(subs)"
           >
-            <template #item="{ element }">
-              <div :key="element.name" class="draggable-item">
+            <template #item="{ element, index }">
+              <DeferredListItem
+                :key="element.name"
+                class="draggable-item"
+                :index="index"
+                :item="element"
+                :dual="isDualColumnMode"
+              >
                 <SubListItem
                   :sub="element"
                   type="sub"
@@ -160,14 +167,14 @@
                   :is-dual-column="isDualColumnMode"
                   @share="handleShare"
                 />
-              </div>
+              </DeferredListItem>
             </template>
           </draggable>
         </div>
-        <div v-if="filterdColsCount > 0" class="subs-list-content">
+        <div v-if="filteredCollections.length > 0" class="subs-list-content">
           <div class="title-wrappers">
             <p class="list-title" @click="toggleFold('col')">
-              <span class="list-title-text">{{ `${$t(`specificWord.collectionSub`)  }(${filterdColsCount})`}}</span>
+              <span class="list-title-text">{{ `${$t(`specificWord.collectionSub`)  }(${filteredCollections.length})`}}</span>
               <nut-icon v-if="!isFold('col')" name="rect-down" size="12px"></nut-icon>
               <nut-icon v-else name="rect-right" size="12px"></nut-icon>
             </p>
@@ -194,8 +201,14 @@
             @start="handleDragStart(collections)"
             @end="handleDragEnd(collections)"
           >
-            <template #item="{ element }">
-              <div :key="element.name" class="draggable-item">
+            <template #item="{ element, index }">
+              <DeferredListItem
+                :key="element.name"
+                class="draggable-item"
+                :index="index"
+                :item="element"
+                :dual="isDualColumnMode"
+              >
                 <SubListItem
                   :collection="element"
                   type="collection"
@@ -203,7 +216,7 @@
                   :is-dual-column="isDualColumnMode"
                   @share="handleShare"
                 />
-              </div>
+              </DeferredListItem>
             </template>
           </draggable>
         </div>
@@ -263,6 +276,7 @@
 </template>
 
 <script lang="ts" setup>
+import DeferredListItem from "@/components/DeferredListItem.vue";
 import { Dialog } from '@nutui/nutui';
 import { storeToRefs } from "pinia";
 import { computed, onMounted, ref, toRaw, watch } from "vue";
@@ -272,7 +286,7 @@ import draggable from "vuedraggable";
 
 import { useSubsApi } from "@/api/subs";
 import SubListItem from "@/components/SubListItem.vue";
-import TagManagerPopup from "@/components/TagManagerPopup.vue";
+import TagManagerPopup from "@/components/LazyTagManagerPopup.vue";
 import { useBackend } from "@/hooks/useBackend";
 import { useFilteredDraggableList } from "@/hooks/useFilteredDraggableList";
 import { useListViewMode } from "@/hooks/useListViewMode";
@@ -323,8 +337,6 @@ const isDualColumnMode = computed(() => {
   return effectiveListViewMode.value === "dual-column";
 });
 const swipeDisabled = ref(false);
-const touchStartY = ref(null);
-const touchStartX = ref(null);
 const sortFailed = ref(false);
 const tagNavBarHeight = computed(() => {
   return navBarHeight.value;
@@ -337,34 +349,6 @@ const handleShare = (element, type) => {
   const shareType = type === "collection" ? "col" : "sub";
   router.push(getShareCreatePath(shareType, element.name));
 };
-const filterdSubsCount = computed(() => {
-  return subs.value.filter(shouldShowElement).length;
-});
-const filterdColsCount = computed(() => {
-  return collections.value.filter(shouldShowElement).length;
-});
-const onTouchStart = (event: TouchEvent) => {
-  touchStartY.value = Math.abs(event.touches[0].clientY);
-  touchStartX.value = Math.abs(event.touches[0].clientX);
-};
-
-const onTouchMove = (event: TouchEvent) => {
-  const deltaY = Math.abs(event.changedTouches[0].clientY - touchStartY.value);
-  const deltaX = Math.abs(event.changedTouches[0].clientX - touchStartX.value);
-
-  const isScrollingUp = deltaX > 2;
-  const isScrollingUps = deltaY < 10;
-
-  if (isScrollingUp && isScrollingUps) {
-    event.preventDefault();
-  }
-};
-
-const onTouchEnd = () => {
-  touchStartY.value = null;
-  touchStartX.value = null;
-};
-
 const refresh = () => {
   initStores(true, true, true);
 };
@@ -394,7 +378,13 @@ const { tagBarRef: radioWrapperRef, tagBarHeight: radioWrapperHeight } = useTagB
 
 onMounted(() => {
   methodStore.registerMethod("addSub", addSub);
-  refreshMissingFlows();
+  // Returning while another list is still loading can follow an aborted
+  // traffic batch. Resume only the missing entries when startup finishes.
+  if (isLoading.value && hasSubs.value) {
+    watch(isLoading, refreshMissingFlows, { once: true });
+  } else {
+    refreshMissingFlows();
+  }
 });
 
 const refreshMissingFlows = async () => {

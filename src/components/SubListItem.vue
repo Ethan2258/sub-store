@@ -4,8 +4,7 @@
     class="sub-item-swipe"
     :class="{ 'is-dual-column': props.isDualColumn }"
     :disabled="props.disabled"
-    @close="setIsMoveClose()"
-    @open="setIsMoveOpen()"
+    v-bind="swipeEvents"
   >
     <div
       class="sub-item-wrapper"
@@ -17,7 +16,7 @@
         v-if="flowMeter && flowMeter.percent >= 3"
         class="flow-fill"
         :class="{ 'is-high': flowMeter.percent >= 90 }"
-        :style="{ width: `${flowMeter.percent}%` }"
+        :style="{ transform: `scaleX(${flowMeter.percent / 100})` }"
         aria-hidden="true"
       ></div>
       <!-- compareSub -->
@@ -160,7 +159,7 @@
               v-if="!isMobile()"
               ref="moreAction"
               class="copy-sub-link"
-              @click.stop="swipeController"
+              @click.stop="toggleSwipe(appearanceSetting.isLeftRight)"
             >
               <font-awesome-icon icon="fa-solid fa-angles-right" />
             </button>
@@ -196,7 +195,7 @@
             <p v-else-if="type === 'collection'" class="sub-item-detail">
               {{ collectionDetail }}
             </p>
-            <p v-if="remark" class="sub-item-remark">
+            <p v-if="remarkText" class="sub-item-remark">
               <span>{{ remarkText }}</span>
             </p>
           </template>
@@ -223,7 +222,7 @@
             {{ simpleCollectionDetailLine }}
           </p>
           <p
-            v-if="remark && appearanceSetting.isSimpleShowRemark && !shouldInlineRemarkInSecondLine"
+            v-if="remarkText && appearanceSetting.isSimpleShowRemark && !shouldInlineRemarkInSecondLine"
             class="sub-item-remark"
           >
             <span>{{ remarkText }}</span>
@@ -330,8 +329,8 @@ import { useSubsApi } from "@/api/subs";
 import logoIcon from "@/assets/icons/logo.png";
 import logoRedIcon from "@/assets/icons/logo-red.png";
 import PreviewPanel from "@/components/PreviewPanel.vue";
-import { useBackend } from "@/hooks/useBackend";
-import { useHostAPI } from "@/hooks/useHostAPI";
+import { useListSwipe } from "@/hooks/useListSwipe";
+import { getCurrentHostUrl } from "@/hooks/useHostAPI";
 import { usePopupRoute } from "@/hooks/usePopupRoute";
 import { useAppNotifyStore } from "@/store/appNotify";
 import { useGlobalStore } from "@/store/global";
@@ -358,19 +357,13 @@ const props = defineProps<{
 const emit = defineEmits(["update:visible", "share"]);
 
 const { t } = useI18n();
-
-const { env } = useBackend();
-
-// console.log('props.disabled')
-// console.log(props.disabled)
 let scrollTop = 0;
 
 const compareTableIsVisible = ref(false);
 usePopupRoute(compareTableIsVisible);
 
-const moreAction = ref();
-const swipe = ref();
-const swipeIsOpen = ref(false);
+const { swipe, moreAction, swipeEvents, toggleSwipe, closeSwipe, handleContentClick } =
+  useListSwipe(() => openPreviewPanel());
 const compareData = ref();
 const router = useRouter();
 const route = useRoute();
@@ -380,31 +373,16 @@ const subsApi = useSubsApi();
 const settingsStore = useSettingsStore();
 const { appearanceSetting, githubProxy, githubProxyRegex } = storeToRefs(settingsStore);
 
-const {
-  isFlowFetching,
-  // isSimpleMode,
-  // isLeftRight,
-  // isIconColor,
-  // isSimpleReicon,
-  // isDefaultIcon,
-  // subProgressStyle,
-} = storeToRefs(globalStore);
+const { env, isFlowFetching } = storeToRefs(globalStore);
 const { showNotify } = useAppNotifyStore();
-const { currentUrl: host } = useHostAPI();
 
-const displayName =
-  props[props.type].displayName || props[props.type]["display-name"] || props[props.type].name;
+const displayName = computed(() =>
+  props[props.type].displayName || props[props.type]["display-name"] || props[props.type].name,
+);
 
 const name = props[props.type].name;
 const tag = computed(() => props[props.type]?.tag || []);
-const remark = props[props.type].remark;
-const remarkText = computed(() => {
-  if (remark) {
-    return remark;
-  } else {
-    return "";
-  }
-});
+const remarkText = computed(() => props[props.type].remark || "");
 const shouldInlineRemarkInSecondLine = computed(() => {
   return Boolean(
     props.isDualColumn
@@ -492,18 +470,16 @@ const flow = computed(() => {
         secondLine: ``,
       };
     }
-    const urlList = Object.keys(flows.value);
     const localOnly =
       props.sub.source === "local" &&
       !["localFirst", "remoteFirst"].includes(props.sub.mergeSources);
     if (localOnly && !props.sub.subUserinfo) return t("subPage.subItem.local");
-    if (isFlowFetching.value && !urlList.includes(props.sub.url))
-      return t("subPage.subItem.loading");
-
+    // Reading just these keys avoids invalidating every card on each result.
     const target = toRaw(
       flows.value[props.sub.url] || flows.value[props.sub.name],
     );
     if (!target) {
+      if (isFlowFetching.value) return t("subPage.subItem.loading");
       return {
         firstLine: t("subPage.subItem.noRecord"),
         secondLine: ``,
@@ -531,14 +507,6 @@ const flow = computed(() => {
         usage: { upload, download },
       } = target.data;
       if (target.hideExpire) expires = undefined;
-      let progress = 0;
-      try {
-        progress = 1 - (upload + download) / total;
-        progress = Number.parseFloat(progress.toFixed(2));
-      } catch (e) {}
-      if (!(progress > 0)) {
-        progress = 0;
-      }
       let secondLine: string;
       if (appearanceSetting.value.isSimpleMode) {
         secondLine = remainingDays
@@ -563,7 +531,6 @@ const flow = computed(() => {
             "B",
           )}`,
           secondLine,
-          progress,
         };
       } else {
         secondLine = remainingDays
@@ -599,7 +566,6 @@ const flow = computed(() => {
             "B",
           )}`,
           secondLine,
-          progress,
         };
       }
     } else if (target?.status === "failed") {
@@ -761,55 +727,6 @@ const refreshCompare = async () => {
     Toast.hide("compare");
   }
 };
-const swipeClose = () => {
-  swipe.value.close();
-};
-const swipeController = () => {
-  if (swipeIsOpen.value) {
-    swipe.value.close();
-    swipeIsOpen.value = false;
-    if (moreAction.value) moreAction.value.style.transform = "rotate(0deg)";
-
-    document.removeEventListener('click', handleGlobalClick);
-  } else {
-    if (appearanceSetting.value.isLeftRight) {
-      swipe.value.open("right");
-      setTimeout(() => {
-        swipeIsOpen.value = true;
-        setTimeout(() => {
-          document.addEventListener('click', handleGlobalClick);
-        }, 10);
-      }, 100);
-    } else {
-      swipe.value.open("left");
-      setTimeout(() => {
-        swipeIsOpen.value = true;
-        if (moreAction.value) moreAction.value.style.transform = "rotate(180deg)";
-
-        setTimeout(() => {
-          document.addEventListener('click', handleGlobalClick);
-        }, 10);
-      }, 100);
-    }
-  }
-};
-
-const handleGlobalClick = (event) => {
-  const swipeRightEl = document.querySelector('.nut-swipe__right');
-  const swipeLeftEl = document.querySelector('.nut-swipe__left');
-
-  if ((swipeRightEl && swipeRightEl.contains(event.target)) ||
-      (swipeLeftEl && swipeLeftEl.contains(event.target))) {
-    return;
-  }
-
-  swipe.value.close();
-  swipeIsOpen.value = false;
-  if (moreAction.value) moreAction.value.style.transform = "rotate(0deg)";
-
-  document.removeEventListener('click', handleGlobalClick);
-};
-
 const isArchiveEnabled = computed(() => {
   return env.value?.feature?.archive;
 });
@@ -819,56 +736,12 @@ const onDeleteConfirm = async (mode: DeleteMode = "permanent") => {
   // Notify.danger(t('subPage.deleteSub.succeedNotify'), { duration: 1500 });
 };
 
-const ismove = ref(false);
-
-const setIsMoveOpen = () => {
-  ismove.value = true;
-
-  setTimeout(() => {
-    swipeIsOpen.value = true;
-    if (moreAction.value) moreAction.value.style.transform = "rotate(180deg)";
-  }, 100);
-
-  setTimeoutTF();
-};
-
-const setIsMoveClose = () => {
-  ismove.value = true;
-  swipeIsOpen.value = false;
-  setTimeoutTF();
-};
-
-// 增加延迟防止打开时 触发不了
-const setTimeoutTF = () => {
-  setTimeout(() => {
-    ismove.value = false;
-  }, 200);
-};
-
-
-
-const handleContentClick = (event) => {
-  event.stopPropagation();
-
-  if (swipeIsOpen.value) {
-    swipe.value.close();
-    swipeIsOpen.value = false;
-    if (moreAction.value) moreAction.value.style.transform = "rotate(0deg)";
-    return;
-  }
-
-  if (!ismove.value) {
-    openPreviewPanel();
-  }
-};
-
 const openPreviewPanel = () => {
-  if (ismove.value) return;
   Dialog({
     title: t("subPage.previewTitle"),
     content: createVNode(PreviewPanel, {
       name,
-      displayName,
+      displayName: displayName.value,
       type: props.type,
       general: t("subPage.panel.general"),
       notify: t(`subPage.copyNotify.${shareBtnVisible.value ? "succeedWithShare" : "succeed"}`),
@@ -884,7 +757,7 @@ const openPreviewPanel = () => {
       tipsOkText: t(`subPage.panel.tips.ok`),
       tipsCancelText: t(`subPage.panel.tips.cancel`),
     }),
-    onOpened: () => swipe.value.close(),
+    onOpened: closeSwipe,
     popClass: "auto-dialog",
     // @ts-ignore
     closeOnClickOverlay: true,
@@ -899,11 +772,8 @@ const shareBtnVisible = computed(() => {
 });
 
 const closeExpandedMenu = () => {
-  swipe.value.close();
-  swipeIsOpen.value = false;
+  closeSwipe();
   itemMenuVisible.value = false;
-  if (moreAction.value) moreAction.value.style.transform = "rotate(0deg)";
-  document.removeEventListener("click", handleGlobalClick);
 };
 
 const onClickShareLink = async () => {
@@ -912,7 +782,6 @@ const onClickShareLink = async () => {
   emit("share", data, type);
 };
 const onClickCopyConfig = async () => {
-  // 移除 swipeController() 调用，保持左滑状态
   let data: Sub | Collection;
   switch (props.type) {
     case "sub":
@@ -961,11 +830,11 @@ const onClickDelete = () => {
   openManagedDeleteDialog({
     enabled: isArchiveEnabled.value,
     managedTitle: t("archivePage.liveDelete.title"),
-    managedContent: t("archivePage.liveDelete.desc", { displayName }),
+    managedContent: t("archivePage.liveDelete.desc", { displayName: displayName.value }),
     managedCancelText: t("archivePage.liveDelete.btn.archive"),
     managedOkText: t("archivePage.liveDelete.btn.permanent"),
     legacyTitle: t("subPage.deleteSub.title"),
-    legacyContent: t("subPage.deleteSub.desc", { displayName }),
+    legacyContent: t("subPage.deleteSub.desc", { displayName: displayName.value }),
     legacyCancelText: t("subPage.deleteSub.btn.cancel"),
     legacyOkText: t("subPage.deleteSub.btn.confirm"),
     onArchive: () => onDeleteConfirm("archive"),
@@ -974,7 +843,7 @@ const onClickDelete = () => {
 };
 
 const onClickCopyLink = async () => {
-  const url = `${host.value}/download/${
+  const url = `${getCurrentHostUrl()}/download/${
     props.type === "collection" ? "collection/" : ""
   }${encodeURIComponent(name)}`;
 

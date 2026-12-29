@@ -66,9 +66,19 @@ export const getHostAPIUrl = (): string => {
   ).replace(/\/$/, ''); // 去除末尾斜杠;
 };
 
+// Cards only need the active backend when a link is copied or opened.
+// Use the same backend as the current tab's requests, including relative paths.
+const absoluteHost = (url: string) => url.startsWith('/') ? `${window.location.origin}${url}` : url;
+export const getCurrentHostUrl = () => absoluteHost(useGlobalStore().ishostApi);
+
 export const getHostAPIShareBaseUrl = (): string => {
   const { current, apis } = getHostAPI();
-  return normalizeShareBaseUrl(apis.find(api => api.name === current)?.shareBaseUrl);
+  // A different tab can change the stored selection. Resolve the public
+  // address for the backend that supplied this tab's shares.
+  const host = normalizeHostApiUrl(useGlobalStore().ishostApi);
+  const selected = apis.find(api => api.name === current);
+  const active = selected?.url === host ? selected : apis.find(api => api.url === host);
+  return normalizeShareBaseUrl(active?.shareBaseUrl);
 };
 
 const setHostAPI = (hostAPI: HostAPIStorage) => {
@@ -82,10 +92,7 @@ export const useHostAPI = () => {
   const currentApi = computed(() => {
     return apis.value.find(api => api.name === currentName.value);
   });
-  const currentUrl = computed(() => {
-    const url = currentApi.value?.url ?? defaultAPI
-    return url.startsWith('/') ? `${window.location.origin}${url}` : url;
-  });
+  const currentUrl = computed(() => absoluteHost(currentApi.value?.url ?? defaultAPI));
   const currentShareBaseUrl = computed(() => {
     return normalizeShareBaseUrl(currentApi.value?.shareBaseUrl);
   });

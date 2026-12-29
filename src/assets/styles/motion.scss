@@ -108,7 +108,7 @@
   }
 
   &:not(.nut-tabbar-item__icon--unactive) > .nut-tabbar-item_icon-box {
-    animation: motion-tab-icon-pop 560ms var(--motion-ease-spring-soft);
+    animation: motion-tab-icon-pop 360ms var(--motion-ease-spring-soft);
   }
 }
 
@@ -295,23 +295,12 @@ html[data-page-transition] {
   }
 
   &::view-transition-new(app-tab-bar):only-child {
-    animation: motion-tab-bar-in 420ms var(--motion-ease-out) both;
+    animation: motion-tab-bar-in 300ms var(--motion-ease-out) both;
   }
 }
 
 :root[data-theme="dark"][data-page-transition]::view-transition {
   background: #09090b;
-}
-
-// Switching tabs: the old page fades out, the new one rises in.
-html[data-page-transition="fade"] {
-  &::view-transition-old(root) {
-    animation: motion-page-fade-out 140ms var(--motion-ease-in) both;
-  }
-
-  &::view-transition-new(root) {
-    animation: motion-page-fade-in 320ms var(--motion-ease-out) 70ms both;
-  }
 }
 
 // Opening a page: it slides in from the right over the old one moving left.
@@ -321,7 +310,7 @@ html[data-page-transition="forward"] {
   }
 
   &::view-transition-new(root) {
-    animation: motion-page-in-from-right 400ms var(--motion-ease-out) 40ms both;
+    animation: motion-page-in-from-right 300ms var(--motion-ease-out) both;
   }
 }
 
@@ -332,20 +321,7 @@ html[data-page-transition="back"] {
   }
 
   &::view-transition-new(root) {
-    animation: motion-page-in-from-left 400ms var(--motion-ease-out) 40ms both;
-  }
-}
-
-@keyframes motion-page-fade-out {
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes motion-page-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.99);
+    animation: motion-page-in-from-left 300ms var(--motion-ease-out) both;
   }
 }
 

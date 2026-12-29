@@ -3,8 +3,7 @@
     class="sub-item-swipe"
     :class="{ 'is-dual-column': props.isDualColumn }"
     ref="swipe"
-    @close="setIsMoveClose()"
-    @open="setIsMoveOpen()"
+    v-bind="swipeEvents"
     :disabled="props.disabled"
   >
     <div
@@ -53,7 +52,7 @@
             </button>
             <button
               class="copy-sub-link"
-              @click.stop="swipeController"
+              @click.stop="toggleSwipe(appearanceSetting.isLeftRight)"
               v-if="!isMobile()"
               ref="moreAction"
             >
@@ -102,7 +101,7 @@
                 </button>
                 <button
                     class="copy-sub-link"
-                    @click.stop="swipeController"
+                    @click.stop="toggleSwipe(appearanceSetting.isLeftRight)"
                     v-if="!isMobile()"
                     ref="moreAction"
                   >
@@ -220,20 +219,20 @@ import { computed, ref, toRaw, watch, watchEffect } from "vue";
 import { copyText } from "@/utils/clipboard";
 import { useI18n } from "vue-i18n";
 import { useGlobalStore } from "@/store/global";
-import { useHostAPI } from "@/hooks/useHostAPI";
+import { useListSwipe } from "@/hooks/useListSwipe";
+import { getCurrentHostUrl } from "@/hooks/useHostAPI";
 import { useBackend } from "@/hooks/useBackend";
 import { openManagedDeleteDialog } from "@/utils/archive";
 const globalStore = useGlobalStore();
 
 const { t } = useI18n();
-const { currentUrl: host } = useHostAPI();
 const { env } = useBackend();
 const isArchiveEnabled = computed(() => {
   return env.value?.feature?.archive;
 });
 
 const props = defineProps<{
-  name: string;
+  artifact: Artifact;
   disabled?: boolean;
   isDualColumn?: boolean;
 }>();
@@ -243,10 +242,7 @@ const subsStore = useSubsStore();
 const artifactsStore = useArtifactsStore();
 const settingsStore = useSettingsStore();
 const { appearanceSetting, githubProxy, githubProxyRegex } = storeToRefs(settingsStore);
-const { artifacts } = storeToRefs(artifactsStore);
-const artifact = computed(() => {
-  return artifacts.value.find((item) => item.name === props.name);
-});
+const artifact = computed(() => props.artifact);
 const emit = defineEmits(["edit"]);
 const artifactUrl = computed(() => {
   return artifact.value?.upload === false ? "" : artifact.value?.url || "";
@@ -293,9 +289,8 @@ const itemPadding = computed(() => {
 const isInit = ref(false);
 const isSyncOpen = ref(false);
 const isSwitcherLoading = ref(false);
-const moreAction = ref();
-const swipe = ref();
-const swipeIsOpen = ref(false);
+const { swipe, moreAction, swipeEvents, toggleSwipe, closeSwipe, handleContentClick } =
+  useListSwipe(() => openPreviewSource());
 
 const sourceSub = computed(() => {
   const name = artifact.value.source;
@@ -336,7 +331,7 @@ const sourceUrl = computed(() => {
   }
   if (artifact.value.type === "file") {
     const path = `/api/file/${encodeURIComponent(artifact.value.source)}`;
-    const url = `${host.value}${path}`;
+    const url = `${getCurrentHostUrl()}${path}`;
     return url;
   }
   const query = new URLSearchParams();
@@ -350,7 +345,7 @@ const sourceUrl = computed(() => {
     query.set("prettyYaml", "true");
   }
   const queryString = query.toString();
-  return `${host.value}/download/${
+  return `${getCurrentHostUrl()}/download/${
     artifact.value.type === "subscription" ? "" : "collection/"
   }${encodeURIComponent(
     artifact.value.source
@@ -363,73 +358,8 @@ const openUrl = () => {
   }
 };
 
-const ismove = ref(false);
-
-const setIsMoveOpen = () => {
-  ismove.value = true;
-
-  setTimeout(() => {
-    swipeIsOpen.value = true;
-    if (moreAction.value) moreAction.value.style.transform = "rotate(180deg)";
-
-    setTimeout(() => {
-      document.addEventListener('click', handleGlobalClick);
-    }, 10);
-  }, 100);
-
-  setTimeoutTF();
-};
-
-const setIsMoveClose = () => {
-  ismove.value = true;
-  swipeIsOpen.value = false;
-  if (moreAction.value) moreAction.value.style.transform = "rotate(0deg)";
-
-  document.removeEventListener('click', handleGlobalClick);
-
-  setTimeoutTF();
-};
-
-// 增加延迟防止打开时 触发不了
-const setTimeoutTF = () => {
-  setTimeout(() => {
-    ismove.value = false;
-  }, 200);
-};
-
-const handleGlobalClick = (event: MouseEvent) => {
-  const swipeRightEl = document.querySelector('.nut-swipe__right');
-  const swipeLeftEl = document.querySelector('.nut-swipe__left');
-
-  if ((swipeRightEl && swipeRightEl.contains(event.target as Node)) ||
-      (swipeLeftEl && swipeLeftEl.contains(event.target as Node))) {
-    return;
-  }
-
-  swipe.value.close();
-  swipeIsOpen.value = false;
-  if (moreAction.value) moreAction.value.style.transform = "rotate(0deg)";
-
-  document.removeEventListener('click', handleGlobalClick);
-};
-
-const handleContentClick = (event: MouseEvent) => {
-  event.stopPropagation();
-
-  if (swipeIsOpen.value) {
-    swipe.value.close();
-    swipeIsOpen.value = false;
-    if (moreAction.value) moreAction.value.style.transform = "rotate(0deg)";
-    return;
-  }
-
-  if (!ismove.value && sourceUrl.value) {
-    openPreviewSource();
-  }
-};
-
 const openPreviewSource = () => {
-  if (ismove.value || !sourceUrl.value) return;
+  if (!sourceUrl.value) return;
   Dialog({
     title: t("tabBar.sub"),
     content: sourceUrl.value,
@@ -437,7 +367,7 @@ const openPreviewSource = () => {
     onOk: () => {
       window.open(sourceUrl.value);
     },
-    onOpened: () => swipe.value.close(),
+    onOpened: closeSwipe,
     popClass: "auto-dialog",
     okText: t("editorPage.subConfig.basic.previewSwitch"),
     closeOnPopstate: true,
@@ -511,36 +441,6 @@ const simpleDetailSecondLine = computed(() => {
 const nonSimpleDetailSecondLine = computed(() => {
   return [detail.value.secondLine, remarkText.value].filter(Boolean).join(" · ");
 });
-
-const swipeController = () => {
-  if (swipeIsOpen.value) {
-    swipe.value.close();
-    swipeIsOpen.value = false;
-    if(moreAction.value) moreAction.value.style.transform = "rotate(0deg)";
-
-    document.removeEventListener('click', handleGlobalClick);
-  } else {
-    if (appearanceSetting.value.isLeftRight) {
-      swipe.value.open("right");
-      setTimeout(() => {
-        swipeIsOpen.value = true;
-        setTimeout(() => {
-          document.addEventListener('click', handleGlobalClick);
-        }, 10);
-      }, 100);
-    } else {
-      swipe.value.open("left");
-      setTimeout(() => {
-        swipeIsOpen.value = true;
-        if(moreAction.value) moreAction.value.style.transform = "rotate(180deg)";
-
-        setTimeout(() => {
-          document.addEventListener('click', handleGlobalClick);
-        }, 10);
-      }, 100);
-    }
-  }
-};
 
 const onClickCopyLink = async () => {
   try {
