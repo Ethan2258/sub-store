@@ -1,3 +1,4 @@
+import service from "@/api";
 import { useEnvApi } from "@/api/env";
 import i18n from "@/locales";
 import { useAppNotifyStore } from "@/store/appNotify";
@@ -5,6 +6,8 @@ import { useArtifactsStore } from "@/store/artifacts";
 import { useGlobalStore } from "@/store/global";
 import { useSettingsStore } from "@/store/settings";
 import { useSubsStore } from "@/store/subs";
+import { installFlowCache } from "@/utils/flowCache";
+import { attachRequestScope, runInRequestScope } from "@/utils/requestScope";
 
 let activeInitialization: AbortController | undefined;
 
@@ -24,10 +27,16 @@ export const initStores = async (
   const subsStore = useSubsStore();
   const artifactsStore = useArtifactsStore();
   const settingsStore = useSettingsStore();
+  attachRequestScope(service);
+  installFlowCache(subsStore);
 
   const { t } = i18n.global;
   let isSucceed = true;
   let flowsPromise: Promise<void> | undefined;
+  const fetchFlows = () => {
+    signal.addEventListener("abort", () => subsStore.cancelFetchFlows(), { once: true });
+    return subsStore.fetchFlows();
+  };
   if (needRefreshCache) {
     showNotify({ title: t("globalNotify.refresh.loading"), type: "primary" });
   }
@@ -40,7 +49,7 @@ export const initStores = async (
 
       // Lists don't depend on the env check; start them together so the
       // page waits for one round trip instead of several in a row.
-      const subsPromise = subsStore.fetchSubsData({ signal });
+      const subsPromise = runInRequestScope(signal, () => subsStore.fetchSubsData());
 
       const configuredTimeout = Number(localStorage.getItem("timeout"));
       const timeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout > 0
@@ -59,7 +68,7 @@ export const initStores = async (
           }, timeoutMs);
         });
         await Promise.race([
-          globalStore.setEnv({ signal: envController.signal }),
+          runInRequestScope(envController.signal, () => globalStore.setEnv()),
           timeoutPromise,
         ]);
       } finally {
@@ -80,20 +89,20 @@ export const initStores = async (
       // Traffic only needs the subscription list, so it no longer waits for
       // sync configs and settings (the backend takes ~0.4s on settings).
       if (needFetchFlow) {
-        flowsPromise = subsStore.fetchFlows(undefined, { signal }).catch((error) => {
+        flowsPromise = fetchFlows().catch((error) => {
           if (!signal.aborted) console.error("Error fetching flows:", error);
         });
       }
-      await Promise.all([
-        artifactsStore.fetchArtifactsData(signal),
-        settingsStore.fetchSettings(signal),
-      ]);
+      await runInRequestScope(signal, () => Promise.all([
+        artifactsStore.fetchArtifactsData(),
+        settingsStore.fetchSettings(),
+      ]));
       if (!isCurrent()) return;
-      await settingsStore.syncLocalAppearanceSetting({ signal });
+      await runInRequestScope(signal, () => settingsStore.syncLocalAppearanceSetting());
       if (!isCurrent()) return;
 
       if (needRefreshCache) {
-        const { data } = await useEnvApi().refreshCache(signal);
+        const { data } = await runInRequestScope(signal, () => useEnvApi().refreshCache());
         if (!isCurrent()) return;
         if (data.status !== "success") {
           globalStore.setFetchResult(false);
@@ -116,7 +125,7 @@ export const initStores = async (
     globalStore.setLoading(false);
 
     if (needFetchFlow) {
-      await (flowsPromise ?? subsStore.fetchFlows(undefined, { signal }));
+      await (flowsPromise ?? fetchFlows());
     }
   } finally {
     if (activeInitialization === controller) {

@@ -14,10 +14,10 @@
       @click="handleContentClick"
     >
       <div
-        v-if="showFlowMeter && flowMeter.percent >= 3"
+        v-if="flowMeter && flowMeter.percent >= 3"
         class="flow-fill"
         :class="{ 'is-high': flowMeter.percent >= 90 }"
-        :style="{ width: `${flowMeter.width}%` }"
+        :style="{ width: `${flowMeter.percent}%` }"
         aria-hidden="true"
       ></div>
       <!-- compareSub -->
@@ -37,7 +37,6 @@
             />
             <nut-avatar
               v-else
-              class="is-default-icon"
               :size="avatarSize"
               :url="rewriteGithubUrl(icon)"
               bg-color=""
@@ -46,7 +45,6 @@
           <div v-else>
             <nut-avatar
               class="sub-item-customer-icon"
-              :class="{ 'is-default-icon': !props[props.type].icon }"
               :size="avatarSize"
               :url="rewriteGithubUrl(props[props.type].icon || icon)"
               bg-color=""
@@ -190,7 +188,7 @@
               </template>
               <template v-else-if="typeof flow === 'object'">
                 <span :title="flow.planName">
-                  {{ flowFirstLine }}
+                  {{ flow.firstLine }}{{ flowPercent }}
                 </span>
                 <span :title="flow.planName">{{ flow.secondLine }}</span>
               </template>
@@ -345,6 +343,7 @@ import { resolveImageFit } from "@/utils/iconFit";
 import { isMobile } from "@/utils/isMobile";
 import { openManagedDeleteDialog } from "@/utils/archive";
 import { downloadBlobResponse } from "@/utils/download";
+import { useFlowMeter } from "@/hooks/useFlowMeter";
 
 // 对比表里带代码编辑器，点开时再加载，首页不必下载它
 const CompareTable = defineAsyncComponent(() => import("@/views/CompareTable.vue"));
@@ -533,7 +532,6 @@ const flow = computed(() => {
       } = target.data;
       if (target.hideExpire) expires = undefined;
       let progress = 0;
-      const used = total > 0 ? (upload + download) / total : NaN;
       try {
         progress = 1 - (upload + download) / total;
         progress = Number.parseFloat(progress.toFixed(2));
@@ -566,7 +564,6 @@ const flow = computed(() => {
           )}`,
           secondLine,
           progress,
-          used,
         };
       } else {
         secondLine = remainingDays
@@ -603,7 +600,6 @@ const flow = computed(() => {
           )}`,
           secondLine,
           progress,
-          used,
         };
       }
     } else if (target?.status === "failed") {
@@ -625,30 +621,6 @@ const flow = computed(() => {
     };
   }
 });
-
-// Used share of the plan, shown as a small meter under the traffic line when
-// 订阅进度样式 is not hidden.
-const showFlowMeter = computed(
-  () =>
-    appearanceSetting.value.subProgressStyle === "background" &&
-    typeof flow.value === "object" &&
-    Number.isFinite(flow.value?.used),
-);
-
-const flowMeter = computed(() => {
-  const used = typeof flow.value === "object" ? flow.value?.used : NaN;
-  const ratio = Number.isFinite(used) ? Math.min(Math.max(used, 0), 1) : 0;
-  const percent = ratio * 100;
-  const label =
-    percent > 0 && percent < 0.1
-      ? "<0.1%"
-      : `${percent < 10 ? percent.toFixed(1) : Math.round(percent)}%`;
-  return {
-    percent: Math.round(percent * 10) / 10,
-    width: percent,
-    label,
-  };
-});
 const simpleSubDetailLine = computed(() => {
   if (props.type !== "sub") {
     return "";
@@ -664,16 +636,7 @@ const simpleSubDetailLine = computed(() => {
 
   return appendRemarkToSimpleDetailLine(baseLine);
 });
-// "1.23 GB / 100 GB · 1.2%", in the single- and dual-column lists alike.
-const flowFirstLine = computed(() => {
-  if (typeof flow.value === "string") {
-    return flow.value;
-  }
-
-  return showFlowMeter.value
-    ? `${flow.value.firstLine} · ${flowMeter.value.label}`
-    : flow.value.firstLine;
-});
+const { flowMeter, flowPercent } = useFlowMeter(() => props.sub, () => flow.value);
 const nonSimpleLineTitle = computed(() => {
   return props.type === "sub" && typeof flow.value === "object"
     ? flow.value.planName
@@ -688,7 +651,7 @@ const nonSimplePrimaryLine = computed(() => {
     return flow.value;
   }
 
-  return flowFirstLine.value;
+  return flow.value.firstLine + flowPercent.value;
 });
 const nonSimpleSecondLine = computed(() => {
   if (props.type === "collection") {
@@ -1233,23 +1196,52 @@ const refreshSubFlowsIfNeeded = async () => {
       }
     }
   }
-  // Used share of the plan, painted under the card's content.
-  isolation: isolate;
-
-  .flow-fill {
+  .progress {
+    opacity: 0.5;
+    z-index: 0;
+    border-radius: var(--item-card-radios);
     position: absolute;
     top: 0;
-    bottom: 0;
     left: 0;
-    z-index: -1;
-    max-width: 100%;
-    border-radius: 0;
-    background: var(--flow-fill, rgba(127, 127, 127, 0.05));
-    pointer-events: none;
-    transition: width 0.4s ease;
+    width: 0%;
+    height: 100%;
+    background: var(--primary-color);
+  }
+}
 
-    &.is-high {
-      background: var(--flow-fill-high, rgba(127, 127, 127, 0.1));
+.sub-item-swipe.is-dual-column {
+  .sub-item-wrapper {
+    :deep(.nut-avatar) {
+      margin-right: 12px;
+    }
+
+    > .sub-item-content {
+      .sub-item-title-wrapper {
+        align-items: flex-start;
+        gap: 6px;
+      }
+
+      .sub-item-title {
+        font-size: 15px;
+      }
+
+      .sub-item-detail {
+        -webkit-line-clamp: 1;
+        line-clamp: 1;
+      }
+
+      .sub-item-remark {
+        -webkit-line-clamp: 1;
+        line-clamp: 1;
+      }
+
+      .dual-non-simple-second-line {
+        min-height: 18px;
+      }
+
+      .sub-item-detail-isSimple {
+        max-width: 100%;
+      }
     }
   }
 }

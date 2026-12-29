@@ -9,11 +9,10 @@ export function useFilesApi() {
         method: 'get',
       });
     },
-    getWholeFiles: (signal?: AbortSignal): AxiosPromise<MyAxiosRes> => {
+    getWholeFiles: (): AxiosPromise<MyAxiosRes> => {
       return request({
         url: '/api/wholeFiles',
         method: 'get',
-        signal,
       });
     },
     getFile: (name: string): AxiosPromise<MyAxiosRes> => {

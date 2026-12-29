@@ -3,18 +3,16 @@ import { AxiosPromise } from 'axios';
 
 export function useSubsApi() {
   return {
-    getSubs: (signal?: AbortSignal): AxiosPromise<MyAxiosRes> => {
+    getSubs: (): AxiosPromise<MyAxiosRes> => {
       return request({
         url: '/api/subs',
         method: 'get',
-        signal,
       });
     },
-    getCollections: (signal?: AbortSignal): AxiosPromise<MyAxiosRes> => {
+    getCollections: (): AxiosPromise<MyAxiosRes> => {
       return request({
         url: `/api/collections`,
         method: 'get',
-        signal,
       });
     },
     getOne: (type: string, name: string): AxiosPromise<MyAxiosRes> => {

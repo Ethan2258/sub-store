@@ -21,36 +21,6 @@ let flowRequestSequence = 0;
 
 const canFetchFlowsForCurrentPage = () => window.location.pathname === '/subs';
 
-// Last known traffic per subscription, so the list can show it right away
-// and refresh it in the background. Keyed by subscription name and holding
-// only the usage figures: no URLs (they carry tokens) and no node content.
-const FLOW_CACHE_KEY = 'subFlowCache:v1';
-const FLOW_CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
-type CachedFlow = { at: number; data: any };
-
-const readFlowCache = (): Record<string, CachedFlow> => {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(FLOW_CACHE_KEY) || '{}');
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-};
-
-const writeFlowCache = (name: string, data: any) => {
-  try {
-    const cache = readFlowCache();
-    if (data) {
-      cache[name] = { at: Date.now(), data };
-    } else {
-      delete cache[name];
-    }
-    localStorage.setItem(FLOW_CACHE_KEY, JSON.stringify(cache));
-  } catch {
-    // Storage may be full or disabled; the cache is only a convenience.
-  }
-};
-
 const createFlowRequestState = (flowKey: string, parentSignal: AbortSignal) => {
   fetchFlowAbortControllers.get(flowKey)?.abort();
 
@@ -94,7 +64,6 @@ type FetchFlowsOptions = {
   cancelPrevious?: boolean;
   missingOnly?: boolean;
   priority?: number;
-  signal?: AbortSignal;
 };
 
 const normalizeShare = (share: Share): Share => {
@@ -309,41 +278,32 @@ export const useSubsStore = defineStore('subsStore', {
         shares.find(share => share.token === token),
   },
   actions: {
-    async fetchSubsData(options: { signal?: AbortSignal } = {}) {
-      const { signal } = options;
-      const requestOptions = { signal };
-      // The list in a response, or null when it failed or a newer load took over.
-      const listFrom = (res: any): any[] | null =>
-        !signal?.aborted && res?.data?.status === 'success' && Array.isArray(res.data.data)
-          ? res.data.data
-          : null;
-
+    async fetchSubsData() {
       const results = await Promise.allSettled([
         runFrontendRequestTask(async () => {
-          const list = listFrom(await subsApi.getSubs(signal));
-          if (!list) return false;
-          this.subs = list.map(normalizeItemTags);
-          this.restoreCachedFlows();
+          const res = await subsApi.getSubs();
+          if (res?.data?.status !== 'success' || !Array.isArray(res.data.data)) return false;
+          this.subs = res.data.data.map(normalizeItemTags);
           return true;
-        }, 'subs.getSubs', requestOptions),
+        }, 'subs.getSubs'),
         runFrontendRequestTask(async () => {
-          const list = listFrom(await subsApi.getCollections(signal));
-          if (!list) return false;
-          this.collections = list.map(normalizeItemTags);
+          const res = await subsApi.getCollections();
+          if (res?.data?.status !== 'success' || !Array.isArray(res.data.data)) return false;
+          this.collections = res.data.data.map(normalizeItemTags);
           return true;
-        }, 'subs.getCollections', requestOptions),
+        }, 'subs.getCollections'),
         runFrontendRequestTask(async () => {
-          const list = listFrom(await filesApi.getWholeFiles(signal));
-          if (!list) return false;
-          this.files = list.map(normalizeItemTags);
+          const res = await filesApi.getWholeFiles();
+          if (res?.data?.status !== 'success' || !Array.isArray(res.data.data)) return false;
+          this.files = res.data.data.map(normalizeItemTags);
           return true;
-        }, 'files.getWholeFiles', requestOptions),
+        }, 'files.getWholeFiles'),
         runFrontendRequestTask(async () => {
-          const list = listFrom(await shareApi.getShares(undefined, undefined, signal));
-          if (!list) return false;
-          this.shares = list.map(normalizeShare);
+          const res = await shareApi.getShares();
+          if (res?.data?.status !== 'success' || !Array.isArray(res.data.data)) return false;
+          this.shares = res.data.data.map(normalizeShare);
           return true;
-        }, 'share.getShares', requestOptions),
+        }, 'share.getShares'),
       ]);
       return results.every((result) => result.status === 'fulfilled' && result.value);
     },
@@ -369,16 +329,6 @@ export const useSubsStore = defineStore('subsStore', {
       } catch (error) {
         console.log('updateOneData error', error);
       }
-    },
-    // Show the last known traffic until fresh numbers arrive.
-    restoreCachedFlows() {
-      const cache = readFlowCache();
-      const now = Date.now();
-      getFlowsUrlList(this.subs).forEach(([url, name, noFlow, hideExpire, showRemaining]) => {
-        const cached = cache[name];
-        if (noFlow || url in this.flows || !cached || now - cached.at > FLOW_CACHE_MAX_AGE) return;
-        this.flows[url] = { ...cached.data, hideExpire, showRemaining, cached: true };
-      });
     },
     cancelFetchFlows() {
       if (
@@ -407,7 +357,6 @@ export const useSubsStore = defineStore('subsStore', {
         cancelPrevious = !isTargetedFetch,
         missingOnly = false,
         priority = isTargetedFetch ? 100 : 0,
-        signal: parentSignal,
       } = options;
 
       if (cancelPrevious) {
@@ -415,12 +364,6 @@ export const useSubsStore = defineStore('subsStore', {
       }
 
       const abortController = new AbortController();
-      const abortFromParent = () => abortController.abort();
-      if (parentSignal?.aborted) {
-        abortController.abort();
-      } else {
-        parentSignal?.addEventListener('abort', abortFromParent, { once: true });
-      }
       fetchFlowsAbortControllers.add(abortController);
       const { signal } = abortController;
 
@@ -450,12 +393,6 @@ export const useSubsStore = defineStore('subsStore', {
             const data = res?.data;
             if (data) {
               this.flows[url] = {...data, hideExpire, showRemaining };
-              writeFlowCache(
-                name,
-                data.status === 'success' && data.data?.usage
-                  ? { status: data.status, data: data.data }
-                  : undefined,
-              );
             }
           }
         } catch (e) {
@@ -471,7 +408,7 @@ export const useSubsStore = defineStore('subsStore', {
       // getFlowsUrlList(subs).forEach(asyncGetFlow);
       // 多次反复开启 容易爆内存 尝试分批请求 3/100ms
       const flowsUrlList = (getFlowsUrlList(sub || this.subs) as FlowUrlItem[])
-        .filter(([url]) => !missingOnly || !(url in this.flows) || (this.flows[url] as Flow | undefined)?.cached);
+        .filter(([url]) => !missingOnly || !(url in this.flows) || (this.flows[url] as any).cached);
       // const processor = new TaskProcessor();
       // await processor.runTasks({
       //   tasks: flowsUrlList.map((item, index) => async() => {
@@ -521,7 +458,6 @@ export const useSubsStore = defineStore('subsStore', {
           throw error;
         }
       } finally {
-        parentSignal?.removeEventListener('abort', abortFromParent);
         fetchFlowsAbortControllers.delete(abortController);
       }
   

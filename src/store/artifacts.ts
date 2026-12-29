@@ -16,13 +16,9 @@ export const useArtifactsStore = defineStore('artifactsStore', {
   },
   getters: {},
   actions: {
-    async fetchArtifactsData(signal?: AbortSignal) {
-      const { data } = await runFrontendRequestTask(
-        () => artifactsApi.getArtifacts(signal),
-        'artifacts.getArtifacts',
-        { signal },
-      );
-      if (signal?.aborted || data?.status !== 'success' || !Array.isArray(data.data)) return false;
+    async fetchArtifactsData() {
+      const { data } = await runFrontendRequestTask(() => artifactsApi.getArtifacts(), 'artifacts.getArtifacts');
+      if (data?.status !== 'success' || !Array.isArray(data.data)) return false;
       this.artifacts = data.data.map(normalizeItemTags);
       return true;
     },
