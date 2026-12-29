@@ -953,3 +953,29 @@ html:root {
     text-underline-offset: 3px;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Tag manager (upstream 2.35.0)
+
+html:root {
+  // The manage icon after the filters: narrow, so it stays on their line.
+  .radio-wrapper .tag.tag-manage-btn {
+    padding: 6px 4px !important;
+  }
+
+  // Inputs here stand alone instead of sitting in a card row, so they need a
+  // surface of their own; inputs are transparent everywhere else.
+  .tag-manager-shell,
+  .action-popup-shell {
+    .nut-input {
+      background: var(--card-color) !important;
+      border: 1px solid var(--ds-stroke) !important;
+      border-radius: 10px;
+    }
+
+    // NutUI buttons carry a 10px margin on top of the row's gap.
+    .nut-button {
+      margin: 0 !important;
+    }
+  }
+}
