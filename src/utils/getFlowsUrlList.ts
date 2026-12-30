@@ -22,13 +22,18 @@ const getFlowArguments = (raw: string) => {
   }
 };
 
+export const getFlowKey = (sub?: Sub, seen?: Set<string>): string | undefined => {
+  if (!sub || sub.noFlow) return;
+  const localOnly = sub.source === 'local' && !['localFirst', 'remoteFirst'].includes(sub.mergeSources);
+  if (sub.url && !localOnly && !seen?.has(sub.url)) return sub.url;
+  return sub.subUserinfo ? sub.name : undefined;
+};
+
 export const getFlowsUrlList = (subs: Sub[]): FlowUrlItem[] => {
   const items: FlowUrlItem[] = [];
   const seen = new Set<string>();
   for (const sub of subs) {
-    if (sub.noFlow) continue;
-    const localOnly = sub.source === 'local' && !['localFirst', 'remoteFirst'].includes(sub.mergeSources);
-    const key = sub.url && !localOnly && !seen.has(sub.url) ? sub.url : sub.subUserinfo && sub.name;
+    const key = getFlowKey(sub, seen);
     if (!key || seen.has(key)) continue;
     seen.add(key);
     const args = getFlowArguments(key);

@@ -94,13 +94,24 @@ export const initStores = async (
         throw new Error("Failed to get backend environment info");
       }
 
+      // A manual refresh invalidates cached response headers on the backend.
+      // Run it alongside the lists, but never query traffic before it finishes.
+      const cacheReady = needRefreshCache
+        ? runInRequestScope(signal, () => useEnvApi().refreshCache()).then(({ data }) => {
+            if (isCurrent() && data?.status !== "success") {
+              globalStore.setFetchResult(false);
+              isSucceed = false;
+            }
+          })
+        : Promise.resolve();
+
       // Queue settings and sync configs as soon as the backend is known.
       // They mustn't sit behind a slow traffic query for every subscription.
       await runInRequestScope(signal, () => Promise.all([
         settingsStore.fetchSettings(),
         artifactsStore.fetchArtifactsData(),
         lists.all,
-        lists.subscriptions.then(loaded => {
+        Promise.all([lists.subscriptions, cacheReady]).then(([loaded]) => {
           if (!loaded || !isCurrent() || !needFetchFlow) return;
           flowsPromise = fetchFlows().catch((error) => {
             if (!signal.aborted) console.error("Error fetching flows:", error);
@@ -110,15 +121,6 @@ export const initStores = async (
       if (!isCurrent()) return;
       await runInRequestScope(signal, () => settingsStore.syncLocalAppearanceSetting());
       if (!isCurrent()) return;
-
-      if (needRefreshCache) {
-        const { data } = await runInRequestScope(signal, () => useEnvApi().refreshCache());
-        if (!isCurrent()) return;
-        if (data.status !== "success") {
-          globalStore.setFetchResult(false);
-          isSucceed = false;
-        }
-      }
     } catch (error) {
       if (!isCurrent()) return;
       // Prevent late list responses from repopulating the failed session.

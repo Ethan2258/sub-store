@@ -2,6 +2,22 @@ import { bindRequestScope } from '@/utils/requestScope';
 
 const DEFAULT_FRONTEND_REQUEST_CONCURRENCY = 3;
 const DEFAULT_FRONTEND_REQUEST_WAIT_TIME = 0;
+let nodeBackend = false;
+
+// Keep the conservative limit for proxy apps and limited connections.
+// Six requests fit the HTTP/1.1 per-origin pool used by common browsers.
+export const setRequestBackend = (backend?: string) => {
+  nodeBackend = backend === 'Node';
+};
+
+const automaticLimit = () => {
+  if (!nodeBackend) return DEFAULT_FRONTEND_REQUEST_CONCURRENCY;
+  const connection = (globalThis.navigator as Navigator & {
+    connection?: { effectiveType?: string; saveData?: boolean };
+  })?.connection;
+  return connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType)
+    ? DEFAULT_FRONTEND_REQUEST_CONCURRENCY : 6;
+};
 
 let activeRequestCount = 0;
 let requestSequence = 0;
@@ -25,14 +41,12 @@ type FrontendRequestTasksOptions = {
   signal?: AbortSignal;
 };
 
-export const getFrontendRequestConcurrency = () => {
-  const storedConcurrency = localStorage.getItem('concurrency')?.trim();
-  const concurrency = storedConcurrency ? Number(storedConcurrency) : DEFAULT_FRONTEND_REQUEST_CONCURRENCY;
-
-  return Number.isInteger(concurrency) && concurrency >= 1
-    ? concurrency
-    : DEFAULT_FRONTEND_REQUEST_CONCURRENCY;
+export const getConfiguredConcurrency = () => {
+  const value = Number(localStorage.getItem('concurrency'));
+  return Number.isInteger(value) && value >= 1 ? value : undefined;
 };
+
+export const getFrontendRequestConcurrency = () => getConfiguredConcurrency() ?? automaticLimit();
 
 export const getFrontendRequestWaitTime = () => {
   const storedWaitTime = localStorage.getItem('concurrencyWaitTime')?.trim();

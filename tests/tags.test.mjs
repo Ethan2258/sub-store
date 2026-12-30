@@ -8,7 +8,7 @@ const server = await createServer({
   configFile: false,
   optimizeDeps: { disabled: true },
   resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } },
-  server: { middlewareMode: true, hmr: false },
+  server: { middlewareMode: true, hmr: false, ws: false },
 });
 after(() => server.close());
 const { buildTagOptions, customTagValue, matchesTagFilter, normalizeItemTags } =

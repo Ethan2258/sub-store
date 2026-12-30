@@ -28,7 +28,7 @@ const server = await createServer({
   ssr: { noExternal: ['@nutui/nutui'] },
   optimizeDeps: { noDiscovery: true },
   resolve: { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } },
-  server: { middlewareMode: true, hmr: false },
+  server: { middlewareMode: true, hmr: false, ws: false },
   plugins: [{
     name: 'flow-test',
     enforce: 'pre',
@@ -331,4 +331,114 @@ test('a timed-out flow finishes loading, retains good values and can be retried'
   await store.fetchFlows(undefined, { missingOnly: true });
   assert.deepEqual(retries, ['/api/sub/flow/missing']);
   assert.equal(store.flows[missing.url].data.usage.download, 50);
+});
+
+const { getFrontendRequestConcurrency, setRequestBackend } =
+  await server.ssrLoadModule('/src/utils/requestConcurrency.ts');
+
+test('automatic concurrency respects proxy apps, data saving and explicit limits', t => {
+  const connection = { effectiveType: '4g', saveData: false };
+  Object.defineProperty(navigator, 'connection', { value: connection, configurable: true });
+  t.after(() => {
+    delete navigator.connection;
+    setRequestBackend();
+  });
+  setRequestBackend('Surge');
+  assert.equal(getFrontendRequestConcurrency(), 3);
+  setRequestBackend('Node');
+  assert.equal(getFrontendRequestConcurrency(), 6);
+  connection.saveData = true;
+  assert.equal(getFrontendRequestConcurrency(), 3);
+  connection.saveData = false;
+  connection.effectiveType = '2g';
+  assert.equal(getFrontendRequestConcurrency(), 3);
+  storage.set('concurrency', '2');
+  assert.equal(getFrontendRequestConcurrency(), 2);
+  connection.effectiveType = '4g';
+  assert.equal(getFrontendRequestConcurrency(), 2);
+});
+
+test('Node batches reduce parallelism on overload without skipping queued subscriptions', async t => {
+  setRequestBackend('Node');
+  t.after(() => setRequestBackend());
+  const gate = Promise.withResolvers();
+  const calls = new Set();
+  let active = 0;
+  let peak = 0;
+  let laterPeak = 0;
+  api.defaults.adapter = async ({ url }) => {
+    calls.add(url);
+    peak = Math.max(peak, ++active);
+    const firstWave = calls.size <= 6;
+    if (firstWave) await gate.promise;
+    else {
+      laterPeak = Math.max(laterPeak, active);
+      await setImmediate();
+    }
+    active--;
+    return firstWave ? { status: 429, data: {} } : success(usage(42));
+  };
+  store.subs = Array.from({ length: 100 }, (_, i) => sub(String(i)));
+  const batch = store.fetchFlows();
+  await setImmediate();
+  gate.resolve();
+  await batch;
+  assert.equal(peak, 6);
+  assert.equal(laterPeak, 3);
+  assert.equal(calls.size, 100);
+  assert.equal(Object.keys(store.flows).length, 100);
+});
+
+test('manual refresh waits for backend cache invalidation while lists load in parallel', async () => {
+  const gate = Promise.withResolvers();
+  const calls = [];
+  api.defaults.adapter = async ({ url }) => {
+    calls.push(url);
+    if (url === '/api/utils/env') return success({ backend: 'test' });
+    if (url === '/api/settings') return success({ appearanceSetting: { isSimpleMode: true } });
+    if (url === '/api/subs') return success([sub('A')]);
+    if (url === '/api/utils/refresh') await gate.promise;
+    if (url === '/api/sub/flow/A') return success(usage(40));
+    return success([]);
+  };
+  const refresh = initStores(false, true, true);
+  await setImmediate();
+  try {
+    assert.equal(store.subs[0].name, 'A');
+    assert.ok(calls.includes('/api/utils/refresh'));
+    assert.ok(calls.includes('/api/artifacts'));
+    assert.equal(calls.includes('/api/sub/flow/A'), false);
+  } finally {
+    gate.resolve();
+    await refresh;
+  }
+  assert.equal(store.flows[sub('A').url].data.usage.download, 40);
+});
+
+test('successive cache flushes reuse validated entries and merge changes from another tab', async t => {
+  const originalParse = JSON.parse;
+  let parses = 0;
+  t.mock.method(JSON, 'parse', (raw, ...args) => {
+    if (raw === storage.get(cacheKey)) parses++;
+    return originalParse(raw, ...args);
+  });
+  api.defaults.adapter = async () => success(usage(100));
+  for (const name of ['A', 'B', 'C']) {
+    await store.fetchFlows([sub(name)]);
+    pageHide();
+  }
+  assert.equal(parses, 0);
+  const cache = originalParse(storage.get(cacheKey));
+  const name = Object.keys(cache).find(k => k.endsWith(':A'));
+  cache[name].at = Date.now() + 10;
+  cache[name].data.data.usage.download = 200;
+  storage.set(cacheKey, JSON.stringify(cache));
+  await store.fetchFlows([sub('A')]);
+  pageHide();
+  assert.equal(parses, 1);
+  assert.equal(originalParse(storage.get(cacheKey))[name].data.data.usage.download, 200);
+  const before = writes;
+  await store.fetchFlows([{ ...sub('hidden'), url: 'https://example.invalid/hidden#noFlow' }]);
+  pageHide();
+  assert.equal(writes, before);
 });

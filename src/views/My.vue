@@ -1654,7 +1654,7 @@ const logsMaxCountTips = () => {
 const concurrencyTips = () => {
   Dialog({
       title: '并发数',
-      content: 'Shadowrocket/Surge 等代理 App 中并发数太高可能会爆内存, 可自行调整',
+      content: '留空时 Node 后端自动使用 6 个并发，省流模式、2G 网络和代理 App 使用 3 个。手动填写的设置优先。代理 App 的并发过高可能耗尽内存。',
       popClass: 'auto-dialog',
       okText: 'OK',
       noCancelBtn: true,

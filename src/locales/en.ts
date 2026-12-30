@@ -877,7 +877,7 @@ export default {
       headersCacheTtl: 'Headers Cache TTL, default: 60(s)',
       scriptCacheTtl: 'Script Cache TTL, default: 172800(s)',
       logsMaxCount: 'Max stored logs, default: 0=off',
-      concurrency: 'Concurrency Limit(default: 3)',
+      concurrency: 'Concurrency (auto 3, up to 6 on Node)',
       concurrencyWaitTime: 'Concurrency Wait Time, default: 0(ms)',
       apiCheckTimeout: 'API Check Timeout, default: 3000(ms)',
       apiRequestTimeout: 'Front-End Request Timeout, default: 50000(ms)',

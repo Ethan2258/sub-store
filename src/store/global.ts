@@ -3,6 +3,7 @@ import { useEnvApi } from '@/api/env';
 import { initStores } from '@/utils/initApp';
 import service from '@/api';
 import { getHostAPIUrl } from '@/hooks/useHostAPI';
+import { setRequestBackend } from '@/utils/requestConcurrency';
 import { readLocalStorageJson } from '@/utils/localStorage';
 
 const envApi = useEnvApi();
@@ -237,6 +238,7 @@ export const useGlobalStore = defineStore('globalStore', {
       service.defaults.baseURL = hostApi;
       if (hostChanged) {
         this.env = {};
+        setRequestBackend();
         this.isDockerDeployment = false;
       }
       if (options?.skipInit) return;
@@ -256,6 +258,7 @@ export const useGlobalStore = defineStore('globalStore', {
       }
 
       this.env = nextEnv;
+      setRequestBackend(nextEnv.backend);
 
       // 检测是否是Docker部署
       this.isDockerDeployment = this.env?.meta?.node?.env?.SUB_STORE_DOCKER === 'true';

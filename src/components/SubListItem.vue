@@ -7,6 +7,7 @@
     v-bind="swipeEvents"
   >
     <div
+      v-flow-priority="getFlowKey(props.sub)"
       class="sub-item-wrapper"
       :class="{ 'is-dual-column': props.isDualColumn }"
       :style="{ padding: itemPadding, '--icon-fit': iconFit }"
@@ -139,9 +140,12 @@
                   appearanceSetting.isSimpleReicon)
               "
               class="refresh-sub-flow"
+              :disabled="refreshing"
+              :aria-busy="refreshing"
+              :aria-label="$t('logsPage.refresh')"
               @click.stop="onClickRefresh"
             >
-              <font-awesome-icon icon="fa-solid fa-arrow-rotate-right" />
+              <font-awesome-icon icon="fa-solid fa-arrow-rotate-right" :spin="refreshing" />
             </button>
             <!-- 编辑 -->
             <button
@@ -336,7 +340,10 @@ import { useAppNotifyStore } from "@/store/appNotify";
 import { useGlobalStore } from "@/store/global";
 import { useSettingsStore } from "@/store/settings";
 import { useSubsStore } from "@/store/subs";
+import { runFrontendRequestTask } from "@/utils/requestConcurrency";
 import { getString } from "@/utils/flowTransfer";
+import { vFlowPriority } from "@/utils/flowPriority";
+import { getFlowKey } from "@/utils/getFlowsUrlList";
 import { createGithubProxyUrlRewriter } from "@/utils/githubProxy";
 import { resolveImageFit } from "@/utils/iconFit";
 import { isMobile } from "@/utils/isMobile";
@@ -855,19 +862,31 @@ const onClickCopyLink = async () => {
   }
 };
 
+const refreshing = ref(false);
 const onClickRefresh = async () => {
-  Toast.loading(t("globalNotify.refresh.loading"), {
-    cover: true,
-    id: "refresh",
-  });
+  if (refreshing.value || !props.sub) return;
+  refreshing.value = true;
+  const backend = globalStore.ishostApi;
   try {
-    await subsApi.downloadOne(name, { noCache: true });
-  } catch (e) {
-    console.error(e);
+    // Preserve the explicit no-cache download. Give a manual refresh the
+    // next available slot without covering or locking the rest of the page.
+    const response = await runFrontendRequestTask(
+      () => backend === globalStore.ishostApi
+        ? subsApi.downloadOne(name, { noCache: true })
+        : Promise.resolve(undefined),
+      "subs.refreshOne",
+      { priority: 100 },
+    );
+    if (backend !== globalStore.ishostApi) return;
+    await refreshSubFlowsIfNeeded();
+    if (response?.status >= 200 && response.status < 300 && backend === globalStore.ishostApi) {
+      showNotify({ title: t("globalNotify.refresh.succeed") });
+    }
+  } catch (error) {
+    console.error(error);
+  } finally {
+    refreshing.value = false;
   }
-  await refreshSubFlowsIfNeeded()
-  Toast.hide("refresh");
-  showNotify({ title: t("globalNotify.refresh.succeed") });
 };
 
 const refreshSubFlowsIfNeeded = async () => {

@@ -5,7 +5,8 @@ import i18n from '@/locales';
 import { useAppNotifyStore } from '@/store/appNotify';
 import { cacheFlow } from '@/utils/flowCache';
 import { getFlowsUrlList, type FlowUrlItem } from '@/utils/getFlowsUrlList';
-import { getFrontendRequestConcurrency, isAbortError, runFrontendRequestTask } from '@/utils/requestConcurrency';
+import { createFlowPicker } from '@/utils/flowPriority';
+import { getConfiguredConcurrency, getFrontendRequestConcurrency, isAbortError, runFrontendRequestTask } from '@/utils/requestConcurrency';
 import { isShareExpirationMode, isShareExpirationUnit } from '@/utils/share';
 import { normalizeItemTags, normalizeTagArray } from '@/utils/shareTags';
 import { defineStore } from 'pinia';
@@ -314,7 +315,7 @@ export const useSubsStore = defineStore('subsStore', {
       } = options;
       if (cancelPrevious) this.cancelFetchFlows();
 
-      const requests: FlowRequest[] = [];
+      const requests = new Map<string, FlowRequest>();
       for (const item of getFlowsUrlList(sub || this.subs)) {
         const [url, name, noFlow] = item;
         const previous = latestFlowRequests.get(url);
@@ -328,16 +329,20 @@ export const useSubsStore = defineStore('subsStore', {
         }
         const request = { item };
         latestFlowRequests.set(url, request);
-        requests.push(request);
+        requests.set(url, request);
       }
 
       // Keep at most one task per slot in the shared queue. Thousands of
       // subscriptions shouldn't need thousands of promises, abort controllers
       // and listeners, or a scan of the entire backlog when a slot opens.
-      let next = 0;
+      const next = createFlowPicker(requests);
+      const count = Math.min(requests.size, getFrontendRequestConcurrency());
+      const automatic = getConfiguredConcurrency() === undefined;
+      let workers = count;
       const worker = async () => {
-        while (next < requests.length) {
-          const request = requests[next++];
+        while (requests.size) {
+          const request = next();
+          if (!request) return;
           const [url, name, , hideExpire, showRemaining] = request.item;
           if (latestFlowRequests.get(url) !== request) continue;
           request.controller = new AbortController();
@@ -354,6 +359,11 @@ export const useSubsStore = defineStore('subsStore', {
               this.flows[url] = { ...data, hideExpire, showRemaining };
               cacheFlow(name, data);
             }
+            // Retire extra workers for this batch if the service is overloaded.
+            if (automatic && workers > 3 && (res?.status === 429 || res?.status === 503)) {
+              workers--;
+              return;
+            }
           } catch (error) {
             if (!signal.aborted && !isAbortError(error)) console.error('Error fetching flow', error);
           } finally {
@@ -366,7 +376,6 @@ export const useSubsStore = defineStore('subsStore', {
           }
         }
       };
-      const count = Math.min(requests.length, getFrontendRequestConcurrency());
       await Promise.all(Array.from({ length: count }, worker));
     },
     async deleteSub(

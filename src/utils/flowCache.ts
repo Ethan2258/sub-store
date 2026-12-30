@@ -30,22 +30,32 @@ const snapshot = (flow: MyAxiosRes | undefined, at: number): CachedFlow | null =
   };
 };
 
+type FlowTable = Record<string, CachedFlow>;
+let memo: { raw: string; table: FlowTable; expires: number } | undefined;
+
+// Large refreshes span many flushes. Reuse validated entries unless storage
+// changed (including another tab) or the oldest entry reached its TTL.
 const readCache = () => {
-  // Names such as "constructor" are valid subscription names.
-  const cache: Record<string, CachedFlow> = Object.create(null);
+  const table: FlowTable = Object.create(null);
   try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    const raw = localStorage.getItem(STORAGE_KEY) || '{}';
     const now = Date.now();
+    if (memo?.raw === raw && now < memo.expires) return memo.table;
+    const parsed = JSON.parse(raw);
+    let expires = Infinity;
     for (const name of Object.keys(parsed)) {
       const entry = parsed[name];
-      if (!Number.isFinite(entry?.at) || now - entry.at > MAX_AGE) continue;
+      if (!Number.isFinite(entry?.at) || now - entry.at >= MAX_AGE) continue;
       const cached = snapshot(entry.data, entry.at);
-      if (cached) cache[name] = cached;
+      if (!cached) continue;
+      table[name] = cached;
+      expires = Math.min(expires, cached.at + MAX_AGE);
     }
+    memo = { raw, table, expires };
   } catch {
-    // Storage may be unavailable or contain invalid JSON.
+    memo = undefined;
   }
-  return cache;
+  return table;
 };
 
 // A small, synchronous FNV-1a cache namespace keeps backend paths out of
@@ -66,16 +76,28 @@ const flush = () => {
   if (!pending.size) return;
   // Merge with the latest on-disk version in case another tab wrote entries.
   const cache = readCache();
+  let changed = false;
+  let expires = memo?.expires ?? Infinity;
   for (const [name, entry] of pending) {
-    if (entry) cache[name] = entry;
-    else delete cache[name];
+    if (entry) {
+      if (cache[name]?.at > entry.at) continue;
+      cache[name] = entry;
+      expires = Math.min(expires, entry.at + MAX_AGE);
+    } else if (name in cache) {
+      delete cache[name];
+    } else continue;
+    changed = true;
   }
   pending.clear();
+  if (!changed) return;
+  // Only reuse the modified table when the write succeeded.
+  memo = undefined;
   try {
-    // Clearing all frontend data triggers a reload (and pagehide).
-    // Don't recreate the cache with traffic that was still in the queue.
+    // A pagehide after "clear all frontend data" must not recreate the cache.
     if (localStorage.length === 0) return;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
+    const raw = JSON.stringify(cache);
+    localStorage.setItem(STORAGE_KEY, raw);
+    memo = { raw, table: cache, expires };
   } catch {
     // Storage may be full or disabled; the cache is only a convenience.
   }

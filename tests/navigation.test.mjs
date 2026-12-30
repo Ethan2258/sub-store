@@ -10,7 +10,7 @@ test('tab indicator uses visible flex slots without a DOM measurement', async t 
     configFile: false,
     plugins: [vue()],
     optimizeDeps: { noDiscovery: true },
-    server: { middlewareMode: true, hmr: false },
+    server: { middlewareMode: true, hmr: false, ws: false },
   });
   t.after(() => server.close());
   const { default: Capsule } = await server.ssrLoadModule('/src/components/TabBarCapsule.vue');
